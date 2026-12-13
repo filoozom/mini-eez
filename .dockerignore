@@ -1,0 +1,15 @@
+# The native image only needs the locked workspace, Rust source and public manifest.
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/*/
+!crates/*/Cargo.toml
+!crates/*/src/
+!crates/*/src/**
+!contracts/
+!contracts/deployments/
+!contracts/deployments/chiado.json
+**/.env*
+**/*.key
+**/*.pem
