@@ -1,0 +1,27 @@
+// Populate a clean Sites Vinext checkout. Copy a fixed allowlist, never a project tree.
+import {readFileSync,copyFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const root = fileURLToPath(new URL('.',import.meta.url))
+const dest = resolve(process.argv[2] || '.')
+const manifest = dir => JSON.parse(readFileSync(resolve(dir,'.openai/hosting.json')))
+if (dest === resolve(root) || manifest(root).project_id !== manifest(dest).project_id || manifest(dest).static)
+  throw new Error('Use the separate Worker starter checkout for the same Site.')
+const copy = (from,to=from) => copyFileSync(resolve(root,from),resolve(dest,to))
+mkdirSync(resolve(dest,'public'),{recursive:true})
+for (const name of ['app.mjs','architecture.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs',
+  'runtime.mjs','deployment.mjs','mini.wasm','example.json','mark.svg','layers.svg','styles.css',
+  'geist.woff2','geist-mono.woff2','geist-LICENSE.txt','geist-mono-LICENSE.txt'])
+  copy('dist/'+name,'public/'+name)
+for (const file of ['index.html','runtime.mjs','deployment.mjs']) copy('dist/'+file,'worker/'+file)
+for (const name of ['index.ts','attester.wasm','chiado.mjs']) copy('worker/'+name)
+copy('dist/mark.svg','public/favicon.svg')
+// The Worker serves the same static HTML as local development. Keep the starter build's
+// fallback route metadata consistent with that HTML.
+writeFileSync(resolve(dest,'app/layout.tsx'),`export const metadata = { title:'EEZ Mini', description:'Explore the EEZ synchronous rollup.' }
+export default function Layout({children}:{children:React.ReactNode}) {
+  return <html lang="en"><body>{children}</body></html>
+}
+`)
+writeFileSync(resolve(dest,'app/page.tsx'),`export default function Page(){return <a href="/">EEZ Mini</a>}\n`)
