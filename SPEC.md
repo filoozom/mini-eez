@@ -1,4 +1,4 @@
-# eez-mini — design spec
+# MinEEZ — design spec
 
 A minimal non-EVM L2 ("mini") that does synchronous transactions with EEZ on Gnosis Chiado.
 This file is the shared contract between crates. If you must deviate, update this file and
@@ -340,7 +340,7 @@ devnet registry. Details are in `contracts/README.md`.
 - **Reads must be CALLs**: `LEDGER.balanceOf` is delivered as a normal (non-static) deferred entry, so
   L1 callers must not declare it `view`. A STATICCALL is routed to `staticCrossChainCall` and needs a
   `StaticExecutionEntry`, which v1 does not produce. For a read, `root_after == root_before`.
-- **`L2TxExecuted` is never emitted for eez-mini.** It only fires from `executeL2Txs(rid)` (queued
+- **`L2TxExecuted` is never emitted for MinEEZ.** It only fires from `executeL2Txs(rid)` (queued
   L2Txs). L2Tx entries at the front of a batch always run inside `postAndVerifyBatch`: leaving one out
   of `immediateEntryCount` reverts `ImmediateCountStrandsLeadingL2Tx`. For an immediate L2Tx, EEZ emits
   `EntryExecuted(0, rollingHash)`, `L2ExecutionPerformed(rid, newRoot, etherBalance)` and one

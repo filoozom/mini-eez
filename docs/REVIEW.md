@@ -1,4 +1,4 @@
-# eez-mini implementation review
+# MinEEZ implementation review
 
 **12 December 2026 · [Rollup 5 registered on Chiado](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a) · [Run the website locally](../docs/DOCKER_HANDOFF.md)**
 

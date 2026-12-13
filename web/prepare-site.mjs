@@ -19,9 +19,9 @@ for (const name of ['index.ts','attester.wasm','chiado.mjs']) copy('worker/'+nam
 copy('dist/mark.svg','public/favicon.svg')
 // The Worker serves the same static HTML as local development. Keep the starter build's
 // fallback route metadata consistent with that HTML.
-writeFileSync(resolve(dest,'app/layout.tsx'),`export const metadata = { title:'EEZ Mini', description:'Explore the EEZ synchronous rollup.' }
+writeFileSync(resolve(dest,'app/layout.tsx'),`export const metadata = { title:'MinEEZ', description:'Explore the EEZ synchronous rollup.' }
 export default function Layout({children}:{children:React.ReactNode}) {
   return <html lang="en"><body>{children}</body></html>
 }
 `)
-writeFileSync(resolve(dest,'app/page.tsx'),`export default function Page(){return <a href="/">EEZ Mini</a>}\n`)
+writeFileSync(resolve(dest,'app/page.tsx'),`export default function Page(){return <a href="/">MinEEZ</a>}\n`)

@@ -60,7 +60,7 @@ async function navigate() {
   page = Object.hasOwn(pages,route) || route === 'architecture' ? route : 'overview'
   for (const section of [$('#home'),$('#swap'),$('#activity')]) show(section,section === (pages[page] || $('#home')))
   current('nav a', page)
-  document.title = 'EEZ Mini · ' + ({swap:'Swap tokens',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
+  document.title = 'MinEEZ · ' + ({swap:'Swap tokens',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
   $('#open-app').href = page === 'swap' ? '#activity' : '#swap'
   $('#open-app').textContent = page === 'swap' ? 'Batches' : 'Open dApp'
   if (page === 'architecture') $('#architecture').scrollIntoView()

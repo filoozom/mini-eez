@@ -28,11 +28,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .topbar { min-height: 80px }
 .brand { font-size: 1.55rem; line-height: 1; letter-spacing: -.06em; white-space: nowrap; gap: .28rem }
 .brand b { font-weight: 760 }
-.brand span { font-weight: 500; color: var(--blue); letter-spacing: -.063em }
+.brand span { font-weight: inherit; color: var(--blue); letter-spacing: -.063em }
 .brand img { margin-right: .25em }
 nav { align-self: stretch; gap: 2rem; margin-right: auto; margin-left: clamp(20px,5vw,84px) }
 nav a,.tools,.footer-row a:not(.brand) { font-size: .94rem; font-weight: 510 }
 nav a { display: grid; align-items: center; position: relative; color: var(--muted); height: 100% }
+nav .source { display: flex; gap: .15rem }
 nav a[aria-current],nav a:hover,.footer-row a:hover { color: var(--blue) }
 nav a[aria-current]:after { content: ''; position: absolute; inset: auto 0 -1px; border-bottom: 2px solid currentColor }
 .tools { gap: 1.4rem }
@@ -223,6 +224,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   .topbar { gap: .65rem }
   .tools { gap: .95rem }
   nav { gap: 1rem; margin-left: auto }
+  nav .source svg { display: none }
   .pitch .button { padding: .65em 1.05em; font-size: .95rem; min-height: 48px; min-width: 0 }
   .pitch p { font-size: 1.03rem }
   .hero-grid { grid-template-columns: 46% 54% }

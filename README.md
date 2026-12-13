@@ -1,4 +1,4 @@
-# eez-mini
+# MinEEZ
 
 A minimal non-EVM L2 that makes synchronous calls to and from Gnosis Chiado (L1) through the EEZ
 protocol. The design is in [`SPEC.md`](SPEC.md). The state is a Merkle trie (`crates/trie`). A batch is
@@ -7,7 +7,7 @@ poster (`bindMsgSenderInPublicInput = true`).
 
 **[Website preview](docs/website.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
 
-**Status, 12 December 2026.** EEZ Mini is registered on Gnosis Chiado at block 24,440,290.
+**Status, 12 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
 The website runs the Rust builder in WebAssembly. An optional service verifies
 the witness and signs with the registered test attester. Your browser wallet posts to
 the gateway and pays Chiado gas. Use test tokens only. L2 users sign with ML-DSA-44.

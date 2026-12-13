@@ -1,7 +1,7 @@
 # Historical Zisk experiments
 
 Use [the current guest](../guest/README.md) and [the batch replay](../README.md#reproduce-a-batch-in-the-zisk-emulator)
-to check eez-mini. This directory preserves earlier experiments from December 10.
+to check MinEEZ. This directory preserves earlier experiments from December 10.
 
 - `guest-plain` and `guest-accel` run a synthetic hash and signature workload.
   The guest source accepts ECDSA and ML-DSA cases. The current L2 transaction format
@@ -9,7 +9,7 @@ to check eez-mini. This directory preserves earlier experiments from December 10
 - `mldsa-*` are unfinished experiment directories with empty manifests. They are outside
   the workspace. The active SHA-3 patch lives in `guest/patches/` at the repository root.
 - `evm-gas` verifies an existing Zisk proof fixture in Solidity, then changes a public
-  value and checks that verification fails. It has no EEZ adapter or eez-mini batch.
+  value and checks that verification fails. It has no EEZ adapter or MinEEZ batch.
   Run `forge test --offline -vv` there with solc 0.8.20 and forge-std available.
   The sample used 324,517 verifier execution gas and 111,356 calldata gas under the
   test's EIP-2028 formula. The calldata was 7,460 bytes and runtime was 23,416 bytes.

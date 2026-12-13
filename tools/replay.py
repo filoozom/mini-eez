@@ -271,7 +271,7 @@ def html(report, matches=None):
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>EEZ mini · Batch replay</title><style>{css}</style></head>
+<title>MinEEZ · Batch replay</title><style>{css}</style></head>
 <body id="top"><main><div class="mast"><b>EEZ <i>mini</i></b><span>{escape(report["source"])}</span></div>
 <section class="hero"><h1>Batch replay</h1><p>{count} &nbsp; / &nbsp; {sub}</p>
 <div class="lanes"><div><strong>Immediate &nbsp; L2 → L1</strong>

@@ -117,6 +117,9 @@ def exercise(page, base, capture):
 
     assert page.goto(base).ok
     expect(page.locator("#step-title")).to_have_text("Release A from the vault")
+    assert page.title().startswith("MinEEZ")
+    expect(page.locator("header .brand")).to_have_text("MinEEZ")
+    expect(page.locator("nav .source")).to_have_attribute("href", "https://github.com/filoozom/mini-eez")
     snap("overview")
     page.locator(".pitch .light").click()
     page.locator("[data-route=demo]").click()

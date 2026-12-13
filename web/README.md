@@ -1,4 +1,4 @@
-# EEZ Mini website
+# MinEEZ website
 
 [Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Chiado](http://127.0.0.1:8080/#chiado) · [Live activity](http://127.0.0.1:8080/#chiado/activity)
 

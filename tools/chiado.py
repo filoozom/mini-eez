@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy EEZ Mini on a loopback Chiado fork or on Chiado. Explicit live flag required.
+"""Deploy MinEEZ on a loopback Chiado fork or on Chiado. Explicit live flag required.
 
 Operator keys are never put on the command line, in a shell, or in build artifacts. Foundry
 receives the deployment key only through its hidden interactive prompt. On a fork we use

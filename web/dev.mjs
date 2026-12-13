@@ -41,4 +41,4 @@ const server = createServer(async (req,res) => {
     res.end(data)
   } catch { close(404) }
 })
-server.listen(port,address,() => console.log('EEZ Mini · ' + (test ? 'local Anvil' : 'Chiado read-only') + ' · ' + origin))
+server.listen(port,address,() => console.log('MinEEZ · ' + (test ? 'local Anvil' : 'Chiado read-only') + ' · ' + origin))

@@ -1,6 +1,6 @@
-# eez-mini Zisk guest
+# MinEEZ Zisk guest
 
-The Zisk zkVM guest re-executes an eez-mini batch. It reads one witness
+The Zisk zkVM guest re-executes a MinEEZ batch. It reads one witness
 (`mini_core` witness v2, SPEC §7.3: domain, vkey, poster, vault, a partial Merkle trie holding only
 the paths the batch touches, and the batch callData) and calls `mini_core::prove`. It then commits the 32-byte EEZ `publicInputsHash` as the public output.
 The emulator has reproduced the signed public inputs. The deployed demo checks ECDSA

@@ -163,7 +163,7 @@ export function explorer(history, target) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(history,null,2)], {type:'application/json'}))
     const link = node('a')
     link.href = url
-    link.download = history.localTest ? 'eez-mini-anvil.json' : 'eez-mini-chiado.json'
+    link.download = history.localTest ? 'mineez-anvil.json' : 'mineez-chiado.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }

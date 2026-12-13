@@ -1,6 +1,6 @@
-# eez-mini — L1 contracts
+# MinEEZ — L1 contracts
 
-Foundry project for the L1 side of eez-mini (see `../SPEC.md`). The L2 has no EVM; everything here
+Foundry project for the L1 side of MinEEZ (see `../SPEC.md`). The L2 has no EVM; everything here
 lives on L1 (Gnosis Chiado, chain id 10200). It uses the EEZ protocol contracts and the
 OpenZeppelin / forge-std libraries straight from `../../eez-core-protocol` through
 `remappings.txt`, with the same compiler settings (solc 0.8.34, via-IR, optimizer runs 1, default EVM
@@ -113,7 +113,7 @@ balance, or use the deferred entries the owner's composer posted for it.
 
 `IMiniLedger.balanceOf` is deliberately declared without `view`. A `view` call compiles to
 STATICCALL, and the proxy routes STATICCALLs to `staticCrossChainCall` (static entries), which
-eez-mini v1 does not produce. L1 callers must call `balanceOf` with a plain CALL.
+MinEEZ v1 does not produce. L1 callers must call `balanceOf` with a plain CALL.
 
 ## Deployment
 
