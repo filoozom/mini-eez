@@ -19,8 +19,15 @@
       <nav aria-label="Main">
         <a href="#overview">Overview</a>
         <a href="#architecture">Architecture</a>
-        <a href="#example">Activity</a>
+        <a href="#activity">Activity</a>
       </nav>
+      <div class="tools">
+        <button id="network" class="network" aria-label="Choose network" aria-haspopup="dialog">
+          <span class="status"></span><span id="network-name">Browser</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <a href="#swap" class="button dark small" id="open-app">Open dApp</a>
+      </div>
     </div>
   </header>
   <main id="content">
@@ -32,6 +39,7 @@
             <h1>One swap,<br><em>two chains.</em></h1>
             <p>EEZ Mini is a Rust rollup. Swap tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
             <div class="actions">
+              <a class="button primary" href="#swap">Try a swap</a>
               <a class="button light" href="#architecture">
                 <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.2 6.6v6.8l5-3.4Z" stroke-width="1" fill="currentColor"/></svg>
                 How it works
@@ -91,9 +99,61 @@
         </section>
       </div>
     </section>
+    <section id="swap" class="app-page wrap" hidden>
+      <div class="page-title">
+        <div><div class="eyebrow"><span class="slashes"></span>Rollup dApp</div><h1>Swap tokens</h1></div>
+        <button class="button light small" id="reset-session">Reset session</button>
+      </div>
+      <p class="lead" id="session-description"></p>
+      <div class="app-grid">
+        <div>
+          <form id="trade" class="panel" novalidate>
+            <div class="tabs" role="group" aria-label="Select account">
+              <button type="button" data-account="user" aria-pressed="true">L2 account</button>
+              <button type="button" data-account="demo" aria-pressed="false">L1 contract</button>
+            </div>
+            <div class="account-row">
+              <button id="account-id" class="hash-button" type="button" disabled>Loading account…</button>
+              <button id="faucet" type="button" class="text" disabled>+ Add test A</button>
+            </div>
+            <div class="token-field">
+              <div class="row"><label for="amount">You pay</label><div class="balance">Balance <span id="balance-a">—</span> <button class="max" type="button" disabled>Max</button></div></div>
+              <div class="row"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" type="text" value="100" placeholder="0" maxlength="28" aria-describedby="validation" aria-label="Amount of token A"><div class="token"><span class="coin a">A</span> Token A</div></div>
+            </div>
+            <div class="pair-line" aria-hidden="true"><span></span></div>
+            <div class="token-field">
+              <div class="row"><span id="receive-label">You receive</span><div class="balance">Balance <span id="balance-b">—</span></div></div>
+              <div class="row"><output id="quote" for="amount">—</output><div class="token"><span class="coin b">B</span> Token B</div></div>
+            </div>
+            <div class="terms">
+              <div class="row"><span>Pool fee (0.3%)</span><span id="fee">—</span></div>
+              <div class="row"><span id="min-label">Minimum received</span><span id="min-out">—</span></div>
+              <label id="stale-option"><input id="stale" type="checkbox">Simulate a price change</label>
+              <p id="stale-note" hidden>A second trader sells 2,000 A after simulation. Watch the node retry within a 10% price limit.</p>
+            </div>
+            <p id="validation" role="alert"></p>
+            <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
+          </form>
+          <div id="progress" role="status" aria-live="polite"></div>
+        </div>
+        <div class="trace-panel">
+          <div class="row"><h2 id="trace-title">Transaction path</h2><span class="tag" id="trace-status">Preview</span></div>
+          <p id="trace-description"></p>
+          <ol id="trace" class="timeline"></ol>
+          <div id="last-result"></div>
+        </div>
+      </div>
+      <section class="stats" aria-label="Rollup state">
+        <div><small>L1 block</small><b id="block-number">—</b></div>
+        <div><small>Posted batches</small><b id="batch-count">—</b></div>
+        <div><small>State root</small><button class="hash-button" id="state-root" disabled>—</button></div>
+        <div><small>Vault backing</small><b id="backing">—</b></div>
+      </section>
+    </section>
     <section id="activity" class="app-page wrap" hidden>
       <div class="page-title">
         <div><div class="eyebrow"><span class="slashes"></span>Batch explorer</div><h1>Activity</h1></div>
+        <div class="tabs"><a href="#activity">Your network</a><a href="#example">Recorded run</a></div>
       </div>
       <p class="lead" id="activity-intro"></p>
       <div class="row inventory" id="inventory"></div>
@@ -109,9 +169,29 @@
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>EEZ</b><span>mini</span></a>
       <span>Experimental rollup · Test tokens only</span>
-      <a href="#architecture">Architecture</a><a href="#example">Activity</a>
+      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#activity">Activity</a>
     </div>
   </footer>
+  <dialog id="networks">
+    <div class="row"><h2>Choose network</h2><button class="close" aria-label="Close dialog">×</button></div>
+    <button class="choice" data-network="browser"><b>Browser sandbox</b><small>Runs the node and EVM in this tab with disposable tokens. Reloading starts a fresh session.</small></button>
+    <p id="network-detail">The local EVM uses the Chiado chain ID for signatures. Its blocks live only in this tab.</p>
+  </dialog>
+  <dialog id="fund">
+    <div class="row"><h2>Add test A</h2><button class="close" aria-label="Close dialog">×</button></div>
+    <p id="fund-description"></p>
+    <form id="fund-form" novalidate>
+      <label for="fund-amount">Amount of token A</label>
+      <input id="fund-amount" type="text" inputmode="decimal" value="100" maxlength="28" autocomplete="off">
+      <p id="fund-validation" role="alert"></p>
+      <button class="button primary wide">Deposit A</button>
+    </form>
+  </dialog>
+  <dialog id="reset">
+    <div class="row"><h2>Reset session?</h2><button class="close" aria-label="Close dialog">×</button></div>
+    <p>This clears your browser balances and transaction history. The recorded example stays available.</p>
+    <div class="actions"><button class="button light cancel">Cancel</button><button class="button primary" id="reset-confirm">Reset session</button></div>
+  </dialog>
   <div id="toast" role="status" hidden></div>
 </body>
 </html>
