@@ -10,10 +10,11 @@ mod node;
 mod server;
 mod sim;
 
-use alloy_primitives::Address;
+use alloy_primitives::{Address, U256, hex};
 use anyhow::{Context, Result, anyhow, bail};
-use calls::{call_words, word_addr, word_u256};
-use l1::{Deployment, Rpc, as_addr, as_u256, root_of};
+use calls::{call_words, round_trip_ops, word_addr, word_u256};
+use l1::{Deployment, Rpc, as_addr, as_b256, as_u256, root_of};
+use mini_stf::{Dest, Op, TxBody, Value as V, crypto::signing::Signer};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -32,7 +33,11 @@ TOOLS
   mini-node check                  compare deployment config with L1 (read only)
   mini-node history [--export-witnesses <new-dir>]  replay L1 and optionally write Zisk frames
   mini-node genesis-root --vault <addr>
+  mini-node keygen [--seed <hex32>]
 CLIENT (node at --rpc <url> or $MINI_RPC, default http://127.0.0.1:8547)
+  mini-node send --seed <hex32> [--nonce N] [--no-wait] transfer <token> <to> <amount>
+  mini-node send --seed <hex32> [--nonce N] [--no-wait] bridge-out <token> <amount> [<l1 to>]
+  mini-node send --seed <hex32> [--nonce N] [--no-wait] round-trip <amountA> [<slippage bps>]
   mini-node balance <token> <owner> | supply <token> | nonce <addr> | receipt <hash> | root | info";
 
 fn main() {
@@ -84,6 +89,20 @@ fn real_main() -> Result<()> {
             println!("{}", root_of(&l1::genesis(vault)));
             Ok(())
         }
+        "keygen" => {
+            let seed = match take_opt(&mut args, "--seed")? {
+                Some(s) => parse_seed(&s)?,
+                None => {
+                    let mut s = [0u8; 32];
+                    std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut s)?;
+                    s
+                }
+            };
+            let addr = l1::to_l1(Signer::from_seed(&seed).address());
+            println!("{}", json!({"seed": hex::encode_prefixed(seed), "address": addr}));
+            Ok(())
+        }
+        "send" => send(&node, args),
         "balance" => print(json!(as_u256(&node.call("mini_getBalance", json!([a(0)?, a(1)?]))?)?.to_string())),
         "supply" => print(json!(as_u256(&node.call("mini_getSupply", json!([a(0)?]))?)?.to_string())),
         "nonce" => print(node.call("mini_getNonce", json!([a(0)?]))?),
@@ -110,6 +129,10 @@ fn take_opt(args: &mut Vec<String>, name: &str) -> Result<Option<String>> {
     let v = args.remove(i + 1);
     args.remove(i);
     Ok(Some(v))
+}
+
+fn parse_seed(s: &str) -> Result<[u8; 32]> {
+    hex::decode(s)?.try_into().map_err(|_| anyhow!("seed must be 32 bytes"))
 }
 
 fn env(k: &str) -> Option<String> {
@@ -174,4 +197,61 @@ fn run(follower_only: bool) -> Result<()> {
     let srv = server::Server { rpc: rpc.clone(), d: d.clone(), sh: sh.clone(), sequencer: !follower_only };
     server::serve(&addr, Arc::new(srv))?;
     node::run(rpc, d, sh, composer)
+}
+
+// ------------------------------------------------------------------ client: send
+
+fn send(node: &Rpc, mut args: Vec<String>) -> Result<()> {
+    let signer = Signer::from_seed(&parse_seed(&take_opt(&mut args, "--seed")?.context("--seed required")?)?);
+    let nonce = take_opt(&mut args, "--nonce")?;
+    let wait = !args.iter().any(|x| x == "--no-wait");
+    args.retain(|x| x != "--no-wait");
+    let me = l1::to_l1(signer.address());
+    let a = |i: usize| args.get(i).cloned().ok_or_else(|| anyhow!("missing argument\n{USAGE}"));
+    let addr = |s: String| -> Result<mini_stf::Address> { Ok(l1::to_l2(s.parse()?)) };
+    let amount = |s: String| -> Result<U256> { Ok(U256::from_str_radix(&s, 10)?) };
+    let info = node.call("mini_info", json!([]))?;
+    let dom = mini_stf::Domain {
+        chain_id: info["chainId"].as_u64().context("chainId")?,
+        registry: l1::to_l2(as_addr(&info["eez"])?),
+        rollup_id: info["rollupId"].as_u64().context("rollupId")?,
+    };
+    let vault = l1::to_l2(as_addr(&info["vault"])?);
+
+    let ops = match a(0)?.as_str() {
+        "transfer" => vec![Op::Transfer { token: addr(a(1)?)?, to: addr(a(2)?)?, amount: V::Literal(amount(a(3)?)?) }],
+        "bridge-out" => {
+            let dest = match args.get(3) {
+                Some(to) => Dest::L1Address(addr(to.clone())?),
+                None => Dest::OwnProxy,
+            };
+            vec![Op::BridgeOut { token: addr(a(1)?)?, amount: V::Literal(amount(a(2)?)?), dest }]
+        }
+        "round-trip" => {
+            let amt = amount(a(1)?)?;
+            let bps = args.get(2).map(|s| s.parse::<u64>()).transpose()?.unwrap_or(100);
+            round_trip_ops(node, &info, signer.address(), amt, bps)?
+        }
+        other => bail!("unknown send kind {other}\n{USAGE}"),
+    };
+    let nonce = match nonce {
+        Some(n) => n.parse()?,
+        None => node.call("mini_getNonce", json!([me]))?.as_u64().context("nonce")?,
+    };
+    let tx = signer.sign(&dom, vault, TxBody { nonce, ops });
+    let hash = as_b256(&node.call("mini_sendTransaction", json!([hex::encode_prefixed(tx.encode())]))?)?;
+    eprintln!("sent L2 tx {hash} from {me} (nonce {nonce})");
+    if !wait {
+        println!("{hash}");
+        return Ok(());
+    }
+    for _ in 0..600 {
+        let r = node.call("mini_getTransactionReceipt", json!([hash]))?;
+        if matches!(r["status"].as_str(), Some("included" | "dropped" | "rejected" | "reorged")) {
+            println!("{}", json!({"hash": hash, "receipt": r}));
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    bail!("timed out waiting for {hash}")
 }
