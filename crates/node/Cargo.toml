@@ -25,3 +25,9 @@ anyhow = "1"
 ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tiny_http = "0.12"
+
+# A separate server-only reactor. No wallet access, posting key or Internet transport.
+[[example]]
+name = "attester"
+path = "src/attester.rs"
+crate-type = ["cdylib"]
