@@ -1,0 +1,70 @@
+:root{--ink:#172e35;--muted:#516872;--green:#006955;--line:#d6e0df;--paper:#f2f6f5}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.5 system-ui,sans-serif}
+main{width:min(1120px,94%);margin:auto;padding-bottom:5rem}
+.mast,header,.entryhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mast{padding:21px 0}
+.mast b{font-size:23px;letter-spacing:-1px}
+.mast i{font-weight:500;color:var(--green)}
+.mast span,header,h3,.route,.num,.status{font:600 12px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em}
+.hero{background:#11343a;color:white;border-radius:20px;padding:clamp(22px,4vw,48px)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,6vw,66px);letter-spacing:-.05em;line-height:1.04}
+h1+p{color:#aff0c9;margin:12px 0 25px;font-weight:600}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:23px 0;border-block:1px solid #466166}
+.lanes strong{color:#a7f2ce}
+.lanes div+div strong{color:#aedaff}
+.lanes p{margin-top:5px;color:#edfaf6}
+.intro{margin-top:20px;color:#c7dddd;font-size:14px}
+.layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:30px;margin-top:30px}
+nav{position:sticky;top:18px;align-self:start;max-height:90vh;overflow:auto}
+nav h3{margin:6px 12px 10px;color:var(--muted)}
+a{color:var(--green);text-underline-offset:3px}
+nav a{display:flex;gap:12px;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:14px;font-weight:600}
+nav a:hover,summary:hover{background:#e8f4ef}
+nav span{font:13px/1.7 monospace;color:var(--muted)}
+.tip,.stats,small,.meta{font-size:14px;color:var(--muted)}
+.tip{margin:4px 0 16px}
+article{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,32px);margin-bottom:20px;scroll-margin-top:14px}
+article:target{border-color:var(--green);box-shadow:0 0 0 2px #c7e9dc}
+header{color:var(--green);margin-bottom:10px}
+h2{font-size:30px;letter-spacing:-.035em;line-height:1.2}
+.stats{margin:7px 0 17px;font-variant-numeric:tabular-nums}
+.roots{display:flex;gap:12px;background:var(--paper);border-radius:10px;padding:15px;flex-wrap:wrap}
+.roots div{flex:1}
+small{display:block}
+code{font-size:14px;white-space:nowrap}
+.entry{--accent:var(--green);border-left:3px solid var(--accent);padding-left:16px;margin:26px 0 18px}
+.no{--accent:#a5420b}
+.unknown{--accent:#555799}
+.status{color:var(--accent)}
+.evidence{margin:4px 0 10px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+details{border-top:1px solid var(--line)}
+summary{cursor:pointer;padding:12px 5px;overflow-wrap:anywhere}
+.step summary{display:grid;grid-template-columns:24px 70px 1fr 18px;gap:8px;align-items:baseline}
+.step summary::after{content:"+";font:20px monospace;color:var(--green)}
+.step[open] summary::after{content:"−"}
+.step summary::-webkit-details-marker{display:none}
+.step small{margin-top:4px;line-height:1.5}
+.num{color:var(--muted)}
+.route{color:#265c8d;letter-spacing:0}
+dl{display:grid;grid-template-columns:minmax(105px,23%) minmax(0,1fr);margin:0 0 14px;padding:12px;gap:9px;background:#f6f8fa;font:13px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+dt{color:var(--muted)}
+dd{margin:0;color:#163d50}
+aside{background:#fff4db;color:#783910;border-radius:9px;padding:15px;margin-bottom:16px;font-size:15px}
+.comparison{background:#e5f4ed;color:#13493d}
+aside details,#end details{margin-top:16px}
+#end p{margin:12px 0;overflow-wrap:anywhere}
+@media(max-width:780px){
+ .layout,.lanes{grid-template-columns:1fr;gap:16px}
+ nav{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:5px}
+ nav h3{width:100%;margin-left:2px}
+ nav a{background:white;font-size:13px;gap:5px;padding:6px}
+ .step summary{grid-template-columns:20px auto 16px;gap:5px}
+ .step summary span:nth-child(3){grid-column:1/4;grid-row:2}
+ .entry{padding-left:10px}
+ dl{display:block}dd{margin:2px 0 12px}
+}
+@media print{nav,header a,.tip{display:none}.layout{display:block}.hero{print-color-adjust:exact}article{break-inside:avoid}}
+.supply{color:var(--green);font-size:14px;line-height:1.75;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.supply:not(:empty){padding:12px 0 0}
