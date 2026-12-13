@@ -1,0 +1,25 @@
+[package]
+name = "guest-plain"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+# Same source as guest-accel, but WITHOUT the Zisk patched crates (pure RISC-V software crypto).
+[[bin]]
+name = "guest-plain"
+path = "../guest-src/main.rs"
+
+[dependencies]
+ziskos = { git = "https://github.com/0xPolygonHermez/zisk.git", tag = "v1.4.0-alpha" }
+tiny-keccak = { version = "=2.0.2", features = ["keccak"] }
+k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa", "alloc", "arithmetic"] }
+ml-dsa = { version = "=0.0.4", default-features = false }
+sha3 = { version = "=0.10.8", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
