@@ -7,9 +7,13 @@ mod explain;
 mod follower;
 mod l1;
 mod node;
+#[cfg(test)]
+mod offline;
 mod server;
 mod sim;
 
+#[cfg(test)]
+use alloy_primitives::B256;
 use alloy_primitives::{Address, U256, hex};
 use anyhow::{Context, Result, anyhow, bail};
 use calls::{call_words, round_trip_ops, word_addr, word_u256};
