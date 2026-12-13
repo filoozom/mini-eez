@@ -1,0 +1,10 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = []
+allow_paths = ["../../../eez-core-protocol/lib/forge-std"]
+remappings = ["forge-std/=../../../eez-core-protocol/lib/forge-std/src/"]
+solc_version = "0.8.20"
+optimizer = true
+optimizer_runs = 200
+fs_permissions = [{ access = "read", path = "./" }]
