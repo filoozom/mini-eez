@@ -1,0 +1,166 @@
+# EEZ Mini website
+
+[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Chiado](http://127.0.0.1:8080/#chiado) · [Live activity](http://127.0.0.1:8080/#chiado/activity)
+
+Start the [Docker stack](../docs/DOCKER_HANDOFF.md) from the repository root to use
+the links above. The [homepage](../docs/website.png) and [Chiado preview](../docs/chiado.png)
+show the UI. The contract addresses, batch data and wallet transactions on Chiado
+are public. Use test tokens only.
+
+## Try it
+
+- **Browser sandbox.** Choose **Try a swap**. The tab starts with 500 A for the L2 account
+  and 300 A for the L1 contract. Swap 100 A, open the receipt, then try the L1 tab.
+  The simulated price change on the L2 route demonstrates a revert and retry.
+  Reloading starts a new session. The sandbox uses public fixture keys and an in-memory EVM.
+- **Chiado in a fresh clone.** See the latest root, pool quote, vault backing and batch
+  history. The default services cannot sign. The practice sandbox stays available.
+- **Chiado with signing enabled.** Use an injected Ethereum wallet. Choose **Connect wallet**.
+  Approve the switch to Gnosis Chiado, chain 10200. The [Gnosis test faucet](https://faucet.gnosischain.com/?chain=chiado)
+  supplies gas. Choose **+ Add test A** for the selected account and approve the deposit.
+  After settlement, choose **Swap A for B** and approve the swap. Each approval is a
+  zero-value transaction to the [gateway](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e).
+  Check the network and gateway in the wallet. A mined revert still costs test gas.
+- **Activity.** Open a batch to see calls, amounts, root changes, the attester, public
+  inputs and transaction links. The recorded run is a separate offline scenario.
+  Exported JSON also works with `python3 tools/replay.py <file> --html replay.html`.
+
+The L2 test key is a random ML-DSA-44 seed in local storage, scoped to this site,
+vault and wallet address. It stays in the browser. The service receives public batch
+data, a partial witness and the wallet address. Another device or cleared site data
+creates a different L2 account. The separate L1 contract account is determined by the
+wallet address and the gateway. It retains its balance across devices. The pool supports
+the A to B demo only. Test balances have no redemption value.
+
+## What happens when you click Swap
+
+```mermaid
+sequenceDiagram
+    participant B as Browser / Rust WASM
+    participant A as Snapshot API
+    participant S as Offline attester
+    participant W as Browser wallet
+    participant G as MiniGateway
+    participant E as EEZ, vault and AMM
+    B->>A: Read the current block, logs, pool and inventory
+    A-->>B: Pinned snapshot
+    B->>B: Replay batches, check the root and build a witness
+    B->>A: Send the intent and witness
+    A->>E: Read the registered signer, root and exact quote via the relay
+    A->>S: Forward intent, witness and snapshot over the Unix socket
+    S->>S: Check domain, allowed operations and transition
+    S-->>A: Return the digest and ECDSA signature
+    A-->>B: Return the verified result
+    B->>B: Recover the signer and encode the gateway call
+    B->>W: Simulate the call and request approval
+    W->>G: Post one transaction and pay test gas
+    G->>E: Submit the batch and consume any deferred calls
+    E-->>G: Return the settled root
+    G-->>B: Emit BrowserBatch in the receipt
+    B->>B: Replay and compare the wallet receipt, root and balances
+```
+
+For an **L2 account** the browser signs the five-call round trip with ML-DSA-44.
+For the **L1 contract** the gateway uses a per-wallet CREATE2 account. The account
+reads its L2 balance, burns A, exchanges the released A for B, deposits the result
+and reads its new balance. All four deferred L2 entries must settle in that transaction.
+
+The gateway is the caller bound in EEZ's digest. The outer wallet pays gas. This
+avoids running a funded poster or coordinating a second transaction with a public
+block builder. The native sequencer's bundle relay is a separate path. A stale
+root or quote requires a refresh. The dApp never submits a second wallet transaction
+automatically. Once the wallet returns a hash, the tab remembers the hash, expected
+root, amount and action in session storage. If you reload, reconnect the same wallet
+and choose **Check pending transaction** to continue. Closing the tab, blocking storage
+or replacing the transaction in the wallet can interrupt tracking. Check wallet
+history and **Activity** before trying again.
+
+The ECDSA attester is trusted for correct execution. The guest has been tested
+in the Zisk emulator. A production validity proof and permissionless sequencing
+remain out of scope for this deployment. The browser depends on the configured
+RPC for log completeness and rebuilds gateway history from registration. Direct
+EEZ posts that change the root stop browser replay. The native follower can inspect
+both types of posts. Long-running high-volume networks would need checkpoints.
+
+## Published contracts
+
+The [address manifest](../contracts/deployments/chiado.json) and
+[receipts](../docs/chiado-receipts.json) identify rollup 5. All 16 transactions
+finalized. Their total fee was 0.000007969964789363 test xDAI.
+
+| Component | Public address or transaction |
+| --- | --- |
+| EEZ registry | [0x3B1d212f8f352c2D9334733aa31cF7546F15C239](https://gnosis-chiado.blockscout.com/address/0x3B1d212f8f352c2D9334733aa31cF7546F15C239) |
+| Rollup manager | [0xeBa1acFBFa476e7976b7782C5DAa38F53452A21e](https://gnosis-chiado.blockscout.com/address/0xeBa1acFBFa476e7976b7782C5DAa38F53452A21e) |
+| Gateway | [0xe4F988e289770407BbE39e303F48C6709F6bEA6e](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e) |
+| Vault | [0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726](https://gnosis-chiado.blockscout.com/address/0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726) |
+| AMM | [0x1B454a17Dc86D942f19F08AADbdC43E43509C586](https://gnosis-chiado.blockscout.com/address/0x1B454a17Dc86D942f19F08AADbdC43E43509C586) |
+| Proof system | [0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2](https://gnosis-chiado.blockscout.com/address/0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2) |
+| Test attester | `0x302F3D1B26961BB436B1f4247cc7258bE1460ac3` |
+| Registration | [Block 24,440,290](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a) |
+| Vault initialization | [Block 24,440,291](https://gnosis-chiado.blockscout.com/tx/0xae51cef76a320a222865a129b6512a4b2d121890a02d6fa3a376a5a9bdf395e3) |
+| Gateway deployment | [Block 24,440,292](https://gnosis-chiado.blockscout.com/tx/0x4008eb3df68c8a6183fd835cf5dbd1e158fd9372226228135eff1205794e4de2) |
+
+## Run and verify
+
+Run commands from the repository root. The checked-in sandbox requires Node 22+ only.
+
+```bash
+node web/dev.mjs                 # http://127.0.0.1:4188
+node web/test-browser.mjs        # exercise the distributed WASM with no sockets
+node web/check-chiado.mjs        # read-only verification against the public RPC
+python3 tools/test_compose.py    # isolated Docker test, local daemon and no operator key
+```
+
+For a rebuild, use the [repository prerequisites](../README.md#run-it-without-a-network)
+plus the WASI target. The build first recreates the offline fixture with Forge.
+
+```bash
+rustup target add wasm32-wasip1
+web/build.sh
+WITH_WEB=1 tools/verify.sh       # includes rebuild and browser versus native comparisons
+e2e/web.sh --test                # four disposable Anvil transactions and independent replay
+```
+
+For interactive testing run `e2e/web.sh` without `--test`. This starts a private
+Anvil chain at port 18845 and a server at port 4189. In a separate terminal run
+`python3 tools/test_site.py --anvil` with Playwright and Chromium installed.
+The test injects a wallet restricted to this Anvil instance. `CHROMIUM_BIN` can
+select a local Chromium executable. Never import public Anvil keys into a funded wallet.
+
+Two operator-only checks use the protected local test attester. Both leave public
+chain state unchanged. The first uses `eth_call` for one signed deposit. The second
+requires a fresh Anvil fork at the given block and posts only to loopback.
+
+```bash
+node web/check-chiado.mjs --simulate
+anvil --silent --host 127.0.0.1 --port 18865 --chain-id 10200 --accounts 0 \
+  --fork-url https://rpc.chiadochain.net --fork-block-number 24440333 --no-storage-caching
+# In a second terminal
+node web/test-fork.mjs
+out=$(mktemp -d)
+MINI_L1_RPC=http://127.0.0.1:18865 MINI_DEPLOYMENTS=contracts/deployments/chiado.json \
+  target/release/mini-node history --export-witnesses "$out/batches" > "$out/history.json"
+python3 tools/replay.py "$out/history.json" --html "$out/replay.html"
+guest/scripts/run-emu.sh "" "$out/batches"    # requires the built guest and Zisk emulator
+```
+
+## Service and keys
+
+- `web/dist/` contains the authored HTML, CSS and JavaScript. Keep these files when
+  rebuilding. `web/build.sh` replaces the two WASM binaries, example JSON and public
+  configuration. `web/configure.mjs` allowlists fields from the deployment manifest.
+- The [self-hosted configuration](../docs/DOCKER_HANDOFF.md) uses nginx, an API and
+  a fixed read-only RPC relay. The optional fourth service loads the dedicated test
+  signing key from `/run/secrets/mini_attester`. The two WASM entry points live in
+  `crates/node/src/`. Keep operator files outside this checkout.
+- `GET /api/state` returns the pinned snapshot. `GET /api/attester` derives the
+  public address from the active secret and checks it against the deployment.
+  `POST /api/attest` requires signing to be enabled, same-origin JSON and the app header.
+  The server accepts an intent and a partial witness. It returns a digest and signature
+  only after independent verification. There is no remote transaction sender or general RPC proxy.
+- Compose has no login provider. Put access control in front of an externally reachable
+  signer-enabled service. Origin checks alone cannot authorize a visitor.
+- `web/worker/index.ts` is an optional hosted Worker adapter with its own visitor check
+  and `MINI_ATTESTER` secret binding. `web/prepare-site.mjs` requires separate matching
+  hosting metadata. Neither is used by Docker.
