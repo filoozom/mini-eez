@@ -333,6 +333,8 @@ dialog form,dialog .actions,#network-detail { margin-top: 1.2rem }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { transition: none !important; scroll-behavior: auto !important }
 }
+.wallet-info { color:var(--muted); line-height:1.55; margin:0 0 1.3rem; max-width:76ch; font-size:.96rem }
+#check-pending { margin-top:.85rem }
 #progress:not(:empty) { font-size:.96rem }
 @media (max-width:750px) {
   #swap .page-title { align-items:end; column-gap:.5rem }
@@ -342,7 +344,12 @@ dialog form,dialog .actions,#network-detail { margin-top: 1.2rem }
   #swap .app-grid { margin-top:1.15rem }
   #swap.app-page { padding-top:1.6rem }
   .trace-panel { padding-top:.35rem }
+  #wallet-tools { gap:.55rem }
 }
 @media (max-width:355px) {
   #reset-session { font-size:.82rem; padding-inline:.62rem }
+  #wallet-tools button { font-size:.855rem; padding-inline:.63rem }
 }
+
+.try-live { display: inline-block; font-size: .94rem; font-weight: 550; color: var(--blue); margin-top: 1.1rem; text-decoration: underline; text-underline-offset: .23em; text-decoration-color: #9eb5f4 }
+.try-live:hover { text-decoration-color: currentColor }
