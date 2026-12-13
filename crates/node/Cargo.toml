@@ -1,0 +1,21 @@
+[package]
+name = "mini-node"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "eez-mini node: follower, sequencer, composer, ECDSA attester, CLI"
+
+[[bin]]
+name = "mini-node"
+path = "src/main.rs"
+
+[dependencies]
+mini-stf = { path = "../stf", features = ["signing"] }
+mini-codec = { path = "../codec" }
+alloy-primitives = { version = "1.7", features = ["serde"] }
+serde_json = "1"
+anyhow = "1"
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

@@ -1,3 +1,3 @@
 [workspace]
 resolver = "2"
-members = ["crates/trie", "crates/stf", "crates/codec", "crates/core"]
+members = ["crates/stf", "crates/codec", "crates/core", "crates/node", "crates/trie"]
