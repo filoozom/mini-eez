@@ -34,6 +34,10 @@ Choose **+ Add test A**, approve the deposit, then **Swap A for B** and approve 
 Each action uses one wallet transaction. The L1 contract tab has its own balance. Clearing
 site storage loses the L2 test key in this browser.
 
+[Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
+with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's
+private `rpc` service reads Chiado L1. The website needs no public L2 RPC.
+
 The [website guide](web/README.md) covers the trust model, deployments, local server
 and tests. [Public addresses](contracts/deployments/chiado.json) and
 [all 16 receipts](docs/chiado-receipts.json) are included for verification.

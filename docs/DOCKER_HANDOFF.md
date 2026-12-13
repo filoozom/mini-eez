@@ -1,9 +1,16 @@
-# Docker Compose handoff for the next operator
+# MinEEZ on Chiado
 
 Start with the **keyless stack**. It serves the architecture walkthrough,
 live quotes and a read-only view of Chiado rollup 5. Only enable signing on a
 host authorized to hold the registered test attester. **Never request or mount the
 deployment key, a browser wallet seed, the repository SSH key or a project `.env`.**
+
+Use **one website at `https://mineez.gcd.ovh`**. The browser runs the Rust L2
+state machine and batch builder in WebAssembly. Reloading replays the same public
+rollup from Chiado events. The `rpc` service filters **L1** reads for the API.
+Leave it private. There is no need to run an L2 RPC at `rpc.mineez.gcd.ovh` or
+enable the native follower for this dApp. New posts require the signing overlay
+and a browser wallet with test xDAI.
 
 ## Start from a reviewed checkout
 
@@ -112,19 +119,52 @@ The browser verifies the result. The wallet simulates and posts a single transac
 to `0xe4F988e289770407BbE39e303F48C6709F6bEA6e` and pays the test gas. No funded
 server account is required. This is a trusted testnet demo with no production proof.
 
+## Serve mineez.gcd.ovh
+
+Point the domain at the HTTPS host. Keep Docker on loopback. On the host, set the
+exact public origin without a trailing slash and recreate the stack. Keep this
+variable set for subsequent Compose updates. Choose the command for the active mode.
+
+```bash
+export MINI_PUBLIC_ORIGIN=https://mineez.gcd.ovh
+mini_compose up --build --wait              # keyless
+# Or, with the registered test attester configured above
+# mini_signed up --build --wait
+curl -fsS -H 'Host: mineez.gcd.ovh' http://127.0.0.1:8080/api/state
+```
+
+Forward the whole site, including `/api/*`, to the same loopback listener. Keep
+the original Host and Origin. With [Caddy running on the host](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy),
+add this site block to the existing Caddyfile and validate it before reloading.
+
+```caddyfile
+mineez.gcd.ovh {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+```bash
+curl -fsS https://mineez.gcd.ovh/healthz
+curl -fsS https://mineez.gcd.ovh/api/state
+# With signing enabled
+curl -fsS https://mineez.gcd.ovh/api/attester
+```
+
+Check `readOnly`, then open [the dApp](https://mineez.gcd.ovh/#swap) and
+[Activity](https://mineez.gcd.ovh/#activity). The ML-DSA key lives in local site
+storage. The same wallet on localhost and on the public domain will see different
+L2 accounts. Clearing storage loses access. The L1 contract tab follows the
+Ethereum address across browsers.
+
 ## Before exposing the site
 
-- Keep all Docker port mappings on loopback. For a public walkthrough, serve
-  the keyless stack behind a patched HTTPS reverse proxy. Set
-  `MINI_PUBLIC_ORIGIN=https://your-domain.example` with no trailing slash, then
-  recreate the API. Forward the original Host and Origin unchanged. Use HTTPS
-  for browser storage and wallet access. Changing origins changes the L2 account.
-- Compose has no ChatGPT dependency and no built-in visitor login. For a signer-enabled
-  host, require authentication at the reverse proxy or use a private VPN. Protect
-  the whole origin, including `/api/attest`. Same-origin checks and the app header
-  reduce browser cross-site requests. Any HTTP client can supply those headers.
-  Keep the 68 KiB request limit and set per-user rate limits at the edge. nginx
-  may see one proxy IP for all visitors. Never log request bodies or sensitive headers.
+- Compose has no ChatGPT dependency or visitor login. The Caddy example makes the
+  selected mode public. With signing enabled, anyone can request attestations
+  for valid test actions. Same-origin checks do not authenticate a user. For a
+  restricted demo, apply access controls to the whole origin at the edge.
+  For public use, keep the 68 KiB request limit and rate-limit each client at the
+  edge. nginx may see one proxy IP for all visitors. Avoid logging request bodies
+  or sensitive headers.
 - Restrict host ingress to the intended TLS endpoint and administration path.
   Filter Docker-forwarded traffic too. Restrict egress to the relay's required
   DNS and `rpc.chiadochain.net:443` via host/network policy. The ingress bridge

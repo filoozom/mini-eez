@@ -175,8 +175,10 @@ guest/scripts/run-emu.sh "" "$out/batches"    # requires the built guest and Zis
   `POST /api/attest` requires signing to be enabled, same-origin JSON and the app header.
   The server accepts an intent and a partial witness. It returns a digest and signature
   only after independent verification. There is no remote transaction sender or general RPC proxy.
-- Compose has no login provider. Put access control in front of an externally reachable
-  signer-enabled service. Origin checks alone cannot authorize a visitor.
+- [Deploy on one HTTPS origin](../docs/DOCKER_HANDOFF.md#serve-mineezgcdovh).
+  Compose has no login provider. Rate-limit public traffic at the reverse proxy.
+  For restricted access, authenticate visitors there. Origin checks alone cannot
+  authorize a visitor.
 - `web/worker/index.ts` is an optional hosted Worker adapter with its own visitor check
   and `MINI_ATTESTER` secret binding. `web/prepare-site.mjs` requires separate matching
   hosting metadata. Neither is used by Docker.

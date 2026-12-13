@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {request} from 'node:http'
 import deployment from './dist/deployment.mjs'
 
-const origin = 'http://127.0.0.1:8080'
 const address = '0x'+'21'.repeat(20)
 const signed = process.env.MINI_SIGNING==='1'
+const origin = signed ? 'https://mineez.gcd.ovh' : 'http://127.0.0.1:8080'
+assert.equal(process.env.MINI_PUBLIC_ORIGIN,origin)
 function send(path,status,body,overrides={}) {
   return new Promise((resolve,reject)=>{
     const req = request('http://web:8080'+path,{method:body?'POST':'GET',
@@ -20,7 +21,9 @@ function send(path,status,body,overrides={}) {
           assert.equal(res.headers['x-content-type-options'],'nosniff')
           assert.match(res.headers['content-security-policy'],/frame-ancestors 'none'/)
           const bytes = Buffer.concat(chunks)
-          resolve(path.endsWith('.wasm') ? bytes : JSON.parse(bytes.toString('utf8')))
+          if (path.endsWith('.wasm')) return resolve(bytes)
+          const text = bytes.toString('utf8')
+          resolve(path.startsWith('/api/') ? JSON.parse(text) : text)
         } catch (e) { reject(e) }
       })
     })
@@ -29,6 +32,12 @@ function send(path,status,body,overrides={}) {
   })
 }
 
+const home = await send('/',200)
+assert.match(home,/<title>MinEEZ/)
+assert.ok(home.includes('https://github.com/filoozom/mini-eez'))
+assert.doesNotMatch(home,/Browser sandbox/)
+assert.match(await send('/app.mjs',200),/networkSession/)
+await send('/example.json',404)
 const snapshot = await send('/api/state?wallet='+address,200)
 assert.equal(snapshot.readOnly,!signed)
 assert.equal(snapshot.root,deployment.initialRoot)

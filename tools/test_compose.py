@@ -23,7 +23,7 @@ def prepare(work):
         shutil.copyfile(ROOT / path, work / path)
     dist = work / "web/dist"
     dist.mkdir()
-    for path in ["runtime.mjs", "index.html", "mini.wasm"]:
+    for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs"]:
         shutil.copyfile(ROOT / "web/dist" / path, dist / path)
     d = json.loads((ROOT / "contracts/deployments/chiado.json").read_text())
     # Public disposable scalar 1. Its public address only exists in the test copy.
@@ -98,6 +98,9 @@ def test(work):
     client = (work / "web/dist/runtime.mjs").read_text() + "\n" + (FIXTURES / "compose-client.mjs").read_text()
     try:
         for signed in (False, True):
+            # Exercise the production Host and Origin through nginx without any DNS or TLS traffic.
+            if signed:
+                env["MINI_PUBLIC_ORIGIN"] = "https://mineez.gcd.ovh"
             services = ["web", "api", "rpc"] + (["signer"] if signed else [])
             compose("build", "--quiet", *services, signed=signed)
             if signed:
