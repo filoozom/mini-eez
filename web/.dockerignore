@@ -23,5 +23,8 @@
 !worker/
 !worker/api.mjs
 !worker/rpc.mjs
+!worker/socket.mjs
+!worker/signer.mjs
 !worker/health.mjs
 !worker/chiado.mjs
+!worker/attester.wasm

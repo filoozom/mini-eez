@@ -1,5 +1,5 @@
 # Start with "docker compose --env-file /dev/null up --build --wait".
-# This stack has no signing key.
+# The default stack has no signing key. See docs/DOCKER_HANDOFF.md for opt-in signing.
 x-restricted: &restricted
   init: true
   privileged: false
@@ -51,6 +51,7 @@ services:
     user: "10002:10001"
     environment:
       MINI_PUBLIC_ORIGIN: "${MINI_PUBLIC_ORIGIN:-http://127.0.0.1:${MINI_PORT:-8080}}"
+      MINI_SIGNING: "0"
     networks: [frontend, chain]
     depends_on:
       rpc: {condition: service_healthy}

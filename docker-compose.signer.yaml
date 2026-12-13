@@ -1,0 +1,59 @@
+# Opt in explicitly. Never set MINI_ATTESTER_FILE to a deployment account or .env.
+services:
+  api:
+    environment:
+      MINI_SIGNING: "1"
+    depends_on:
+      signer: {condition: service_healthy}
+    volumes:
+      - type: volume
+        source: signer-socket
+        target: /run/mini
+        read_only: true
+        volume: {nocopy: true}
+
+  signer:
+    build: {context: ./web, dockerfile: worker/Dockerfile, target: signer}
+    user: "${MINI_SIGNER_UID:-1000}:10001"
+    init: true
+    privileged: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    ipc: none
+    pids_limit: 48
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 1.0
+    ulimits:
+      core: 0
+      nofile: {soft: 1024, hard: 1024}
+    restart: "on-failure:3"
+    logging:
+      driver: local
+      options: {max-size: "4m", max-file: "2"}
+    secrets: [mini_attester]
+    volumes:
+      - type: volume
+        source: signer-socket
+        target: /run/mini
+        volume: {nocopy: true}
+    healthcheck:
+      test: ["CMD", "node", "worker/health.mjs", "signer"]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
+      start_interval: 2s
+      retries: 3
+
+secrets:
+  mini_attester:
+    file: "${MINI_ATTESTER_FILE:?Set the path to the dedicated rollup attester key}"
+volumes:
+  signer-socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=${MINI_SIGNER_UID:-1000},gid=10001,mode=0710,size=512k,nosuid,nodev,noexec"
