@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 mini-stf = { path = "../stf", features = ["signing"] }
 mini-codec = { path = "../codec" }
+mini-core = { path = "../core" }
+k256 = { version = "0.13", features = ["ecdsa"] }
 alloy-primitives = { version = "1.7", features = ["serde"] }
 serde_json = "1"
 anyhow = "1"
