@@ -1,0 +1,6 @@
+@openzeppelin/contracts/=../../eez-core-protocol/lib/openzeppelin-contracts/contracts/
+@openzeppelin/contracts-upgradeable/=../../eez-core-protocol/lib/openzeppelin-contracts-upgradeable/contracts/
+forge-std/=../../eez-core-protocol/lib/forge-std/src/
+eez/=../../eez-core-protocol/src/
+eez-deployment/=../../eez-core-protocol/deployment/
+eez-test/=../../eez-core-protocol/test/

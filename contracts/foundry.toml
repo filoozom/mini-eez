@@ -1,0 +1,32 @@
+[profile.default]
+src = "src"
+out = "out"
+test = "test"
+script = "script"
+libs = ["../../eez-core-protocol/lib"]
+allow_paths = ["../../eez-core-protocol"]
+# Compiler settings mirror eez-core-protocol/foundry.toml.
+solc = "0.8.34"
+optimizer = true
+optimizer_runs = 1
+via_ir = true
+# Same as the core repo: each top-level call of a test runs as its own transaction, so
+# "post batch" and "consume entries" are separate txs in the same block (as on a real chain).
+isolate = true
+# Scripts write deployments.json (and tests read/write it via the script helpers).
+fs_permissions = [{access = "read-write", path = "./deployments"}]
+
+[profile.default.fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = false
+int_types = "long"
+multiline_func_header = "all"
+quote_style = "double"
+number_underscore = "preserve"
+
+[rpc_endpoints]
+chiado = "https://rpc.chiadochain.net"
+
+[lint]
+lint_on_build = false
