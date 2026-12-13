@@ -54,7 +54,9 @@ def test(work):
         os.chown(key, uid, -1)
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_HOST", "XDG_RUNTIME_DIR") if k in os.environ}
     env.update(MINI_ATTESTER_FILE=str(key), MINI_SIGNER_UID=str(uid))
-    base = ["docker", "compose", "--env-file", "/dev/null", "-p", work.name, "-f", "docker-compose.yaml"]
+    # tempfile may leave an underscore next to a hyphen, invalid in an image name.
+    project = work.name.replace("_", "-")
+    base = ["docker", "compose", "--env-file", "/dev/null", "-p", project, "-f", "docker-compose.yaml"]
     overlay = ["-f", "docker-compose.signer.yaml"]
 
     def compose(*args, signed=True, stdin=None, expect_failure=None):
