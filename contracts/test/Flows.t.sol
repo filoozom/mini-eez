@@ -8,6 +8,7 @@ import {EEZBase} from "eez/base/EEZBase.sol";
 import {ExecutionEntry, L2ToL1Call, ProofSystemBatchPerVerificationEntries} from "eez/interfaces/IEEZ.sol";
 
 import {MiniBase} from "./helpers/MiniBase.sol";
+import {MiniGateway} from "../src/MiniGateway.sol";
 import {MiniVault} from "../src/MiniVault.sol";
 import {MiniAMM} from "../src/MiniAMM.sol";
 import {L1Demo} from "../src/L1Demo.sol";
@@ -242,6 +243,109 @@ abstract contract FlowsBase is MiniBase {
             true,
             abi.encode(balBBefore + amountOut)
         );
+    }
+
+    // Browser path. In each case EEZ authenticates the gateway and the wallet pays for one tx.
+    function _gateway() internal returns (MiniGateway gateway) {
+        gateway = new MiniGateway(vault, amm, tokenA, address(tokenB), address(proofSystem));
+        poster = address(gateway);
+    }
+
+    function _depositBatch(
+        address recipient,
+        uint256 n
+    )
+        internal
+        view
+        returns (ProofSystemBatchPerVerificationEntries memory)
+    {
+        bytes memory data = abi.encodeCall(IMiniBridge.mint, (address(tokenA), recipient, n));
+        ExecutionEntry memory e = _l1CallEntry(S0, S1, address(vault), BRIDGE, data, true, abi.encode(true));
+        return _batch(_one(e), 0);
+    }
+
+    function test_BrowserDeposit() public {
+        MiniGateway gateway = _gateway();
+        ProofSystemBatchPerVerificationEntries memory b = _depositBatch(user, 100 ether);
+        vm.recordLogs();
+        vm.prank(alice);
+        gateway.postAndDeposit(b, user, 100 ether);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        Vm.Log memory last = logs[logs.length - 1];
+        assertEq(last.emitter, address(gateway));
+        assertEq(last.topics[0], keccak256("BrowserBatch(address,bytes,bytes32)"));
+        assertEq(last.topics[1], bytes32(uint256(uint160(alice))));
+        (bytes memory data, bytes32 root) = abi.decode(last.data, (bytes, bytes32));
+        assertEq(data, abi.encodeCall(EEZ.postAndVerifyBatch, (b)));
+        assertEq(root, S1);
+        assertEq(_root(), S1);
+        assertEq(tokenA.balanceOf(address(vault)), 100 ether);
+        assertEq(tokenA.balanceOf(address(gateway)), 0);
+        assertEq(tokenA.allowance(address(gateway), address(vault)), 0);
+    }
+
+    function test_BrowserSwapL2() public {
+        MiniGateway gateway = _gateway();
+        tokenA.mint(address(vault), 500 ether);
+        uint256 out = amm.getAmountOut(address(tokenA), 100 ether);
+        FlowA memory f = _flowA(100 ether, out);
+        ProofSystemBatchPerVerificationEntries memory b = _batch(_one(_l2TxEntry(S0, S1, f.calls, f.rets)), 1);
+        vm.prank(alice);
+        gateway.postSwap(b);
+        assertEq(_root(), S1);
+        assertEq(tokenA.balanceOf(address(vault)), 400 ether);
+        assertEq(tokenB.balanceOf(address(vault)), out);
+    }
+
+    function test_BrowserSwapL1IsolatesWallets() public {
+        MiniGateway gateway = _gateway();
+        tokenA.mint(address(vault), 500 ether);
+        demo = L1Demo(gateway.demoFor(alice));
+        assertTrue(address(demo) != gateway.demoFor(frontRunner));
+        uint256 out = amm.getAmountOut(address(tokenA), 100 ether);
+        FlowB memory f = _flowB(S0, S1, S2, 500 ether, 100 ether, out, 0);
+        ProofSystemBatchPerVerificationEntries memory b = _batch(f.entries, 0);
+        vm.expectRevert();
+        vm.prank(frontRunner);
+        gateway.postAndSwap(b, 100 ether, out);
+        assertEq(_root(), S0);
+        assertEq(gateway.demoFor(frontRunner).code.length, 0);
+        assertEq(address(demo).code.length, 0);
+        vm.prank(alice);
+        gateway.postAndSwap(b, 100 ether, out);
+        assertEq(demo.owner(), address(gateway));
+        assertEq(_root(), S2);
+        assertEq(tokenA.balanceOf(address(vault)), 400 ether);
+        assertEq(tokenB.balanceOf(address(vault)), out);
+    }
+
+    function test_BrowserRejectsUnboundAndMisrouted() public {
+        MiniGateway gateway = _gateway();
+        ProofSystemBatchPerVerificationEntries memory b = _depositBatch(user, 100 ether);
+        vm.expectRevert();
+        gateway.postAndDeposit(b, alice, 100 ether);
+        vm.expectRevert();
+        gateway.postAndDeposit(b, user, 1 ether);
+        vm.expectRevert(MiniGateway.InvalidBatch.selector);
+        gateway.postSwap(b);
+        b.bindMsgSenderInPublicInput = false;
+        vm.expectRevert(MiniGateway.InvalidBatch.selector);
+        gateway.postAndDeposit(b, user, 100 ether);
+        assertEq(_root(), S0);
+        assertEq(tokenA.balanceOf(address(vault)), 0);
+    }
+
+    function test_BrowserRejectsStaleSwap() public {
+        MiniGateway gateway = _gateway();
+        tokenA.mint(address(vault), 500 ether);
+        FlowA memory f = _flowA(100 ether, amm.getAmountOut(address(tokenA), 100 ether));
+        ProofSystemBatchPerVerificationEntries memory b = _batch(_one(_l2TxEntry(S0, S1, f.calls, f.rets)), 1);
+        _frontRun(2000 ether);
+        vm.expectRevert();
+        gateway.postSwap(b);
+        assertEq(_root(), S0);
+        assertEq(tokenA.balanceOf(address(vault)), 500 ether);
+        assertEq(tokenB.balanceOf(address(vault)), 0);
     }
 
     function test_FlowB_L1DemoRoundTrip() public {
