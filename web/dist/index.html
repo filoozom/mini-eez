@@ -19,6 +19,7 @@
       <nav aria-label="Main">
         <a href="#overview">Overview</a>
         <a href="#architecture">Architecture</a>
+        <a href="#example">Activity</a>
       </nav>
     </div>
   </header>
@@ -72,6 +73,7 @@
             </div>
           </div>
         </div>
+        <div class="legend-bar"><span>Example from a recorded run with 100 test A.</span><a class="text" id="open-example" href="#example/2">Inspect the recorded batch</a></div>
       </section>
       <div class="about">
         <section class="section wrap about-grid">
@@ -82,19 +84,34 @@
           <div class="questions">
             <details open><summary>What does the rollup store?</summary><p>A small Rust program tracks token balances, supply and account nonces. A Merkle trie commits this data to a single state root. Each L2 user signs their transactions with ML-DSA-44.</p></details>
             <details><summary>How can both chains share a result?</summary><p>The batch builder simulates the calls, then commits to their inputs and outputs. EEZ checks them as they execute. For a swap starting on L2, the rollup credits the amount actually returned by the pool.</p></details>
-            <details><summary>What happens if a call fails?</summary><p>A changed swap price can invalidate a post. The node can try the signed transaction again within its price limit. A call scheduled by L1 only counts if an L1 transaction consumes it successfully in the same block.</p></details>
+            <details><summary>What happens if a call fails?</summary><p>A changed swap price can invalidate a post. The node can try the signed transaction again within its price limit. A call scheduled by L1 only counts if an L1 transaction consumes it successfully in the same block.</p><a class="text" href="#example/11">See a partially settled batch</a></details>
             <details><summary>What does my browser do?</summary><p>In the sandbox, WebAssembly runs the Rust node and an in-memory EVM in this tab. On Chiado, your browser builds the batch and checks its attestation. Your wallet pays gas for one transaction to the gateway. The gateway posts the batch and runs any prepared L1 calls in the same transaction.</p></details>
             <details><summary>Who verifies the batch?</summary><p>An ECDSA attester runs the Rust transition on a witness containing the touched trie paths. EEZ checks its signature on L1. This test rollup trusts that signer. It does not use a production zero-knowledge proof.</p></details>
           </div>
         </section>
       </div>
     </section>
+    <section id="activity" class="app-page wrap" hidden>
+      <div class="page-title">
+        <div><div class="eyebrow"><span class="slashes"></span>Batch explorer</div><h1>Activity</h1></div>
+      </div>
+      <p class="lead" id="activity-intro"></p>
+      <div class="row inventory" id="inventory"></div>
+      <div class="row search-bar">
+        <input type="search" id="search" placeholder="Find a transaction, block or root" autocomplete="off" aria-label="Search for a transaction hash, block or root">
+        <button type="button" class="button small light" id="download" disabled>Export JSON</button>
+      </div>
+      <div id="batches"></div>
+    </section>
+    <div class="wrap" id="failure" role="alert" hidden><p></p><button class="button small light" id="retry">Try again</button></div>
   </main>
   <footer>
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>EEZ</b><span>mini</span></a>
       <span>Experimental rollup · Test tokens only</span>
+      <a href="#architecture">Architecture</a><a href="#example">Activity</a>
     </div>
   </footer>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

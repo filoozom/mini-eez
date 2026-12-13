@@ -116,6 +116,42 @@ footer { border-top: 1px solid var(--line) }
 .footer-row { min-height: 95px; gap: 2rem; font-size: .925rem; color: var(--muted); flex-wrap: wrap }
 .footer-row > span { margin-right: auto }
 .footer-row .brand { font-size: 1.25rem; color: var(--ink); gap: .22rem }
+body:has(.app-page:not([hidden])) { background: var(--bg) }
+.app-page { max-width: 1030px; padding-block: 3.2rem 5rem }
+.page-title h1 { font-size: clamp(2.4rem,4vw,3.55rem) }
+.panel,dialog,.batch { background: white; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 8px 25px #1a326409, 0 2px 6px #20376706 }
+.stats,.inventory { display: flex; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.8rem; border-radius: 14px; background: white; border: 1px solid var(--line) }
+.stats>div { display: grid; gap: .25rem }
+.stats small,.inventory small { font-size: .92rem; color: var(--muted) }
+.stats b,.stats .hash-button { font-family: var(--mono); color: var(--ink); font-weight: 530; font-size: 1rem; overflow-wrap: anywhere }
+.stats b.good { color: var(--green) }
+/* Explorer */
+.search-bar { margin-block: 2rem 1.25rem }
+input[type=search],#fund-amount { padding: .75rem 1rem; border: 1px solid #cdd8e9; border-radius: 9px; background: white; font-size: 1rem; line-height: 1.3 }
+input[type=search] { flex: 1; max-width: 500px }
+.inventory { margin-top: 1.7rem; align-items: start; flex-wrap: wrap }
+.inventory:empty { display: none }
+.inventory b,.inventory span { display: block; font-weight: 560; font-size: 1rem; overflow-wrap: anywhere; font-variant-numeric:tabular-nums }
+.inventory span { font-size: .91rem }
+.batch { border-radius: 14px; margin-bottom: .78rem; box-shadow: 0 2px 5px #1a326406; scroll-margin-top: 16px; overflow-wrap: anywhere }
+.batch > summary { padding: 1.2rem 1.4rem; display: grid; grid-template-columns: 2.1fr 1.2fr 1.2fr 118px auto }
+.batch small,.batch .summary-id,.batch .summary-block { font-size: .89rem; color: var(--muted); font-weight: 480; letter-spacing: .005em }
+.summary-label { font-weight: 600; font-size: 1.05rem }
+.summary-label small { display: block; margin-top: .2rem }
+.batch-body { padding: 1.25rem 1.45rem 1.6rem; border-top: 1px solid var(--line) }
+.batch-body p { margin-bottom: .95rem; color: var(--muted) }
+.batch-body summary { font-size: 1.02rem; line-height: 1.45; display: flex; padding: .86rem .2rem; gap: .5rem }
+.batch-body details { border-bottom: 1px solid var(--line) }
+.batch-body details:last-child { border-bottom: none }
+.batch-body details summary .tag { margin-left: auto }
+.batch-body details:last-child summary { padding-bottom: .4rem }
+.batch-body details[open] summary { padding-bottom: .86rem }
+.wire { display: grid; grid-template-columns: minmax(120px, 20%) minmax(0, 1fr); gap: .62rem 1rem; padding: 1rem 1.2rem; background: var(--bg); margin-block: .2rem .9rem; border-radius: 10px }
+.wire dt { font-size: .91rem; line-height: 1.45; color: var(--muted) }
+.wire dd,.wire code { font: .845rem/1.6 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap }
+.batch-body h3 { font-size: 1.1rem; margin: 1.3rem 0 .4rem; letter-spacing: -.03em }
+.empty { padding-block: 2rem; color: var(--muted) }
+#toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; padding: .7rem 1rem; border-radius: 8px; z-index: 5; box-shadow: 0 3px 20px #0001; width: max-content; max-width: 95% }
 @media (max-width: 1080px) {
   .wrap { width: 90% }
   nav { gap: 1.35rem; margin-left: 1.3rem }

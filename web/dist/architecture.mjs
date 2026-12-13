@@ -33,6 +33,7 @@ export function setupArchitecture() {
   function change(route) {
     origin = route
     press('[data-route]', 'route', origin)
+    $('#open-example').href = route === 'user' ? '#example/2' : '#example/4'
     $('#route-summary').textContent = route === 'user'
       ? 'One signed L2 transaction makes five calls on L1. The swap output comes straight back to the same L2 account.'
       : 'One L1 contract makes four calls to L2. It reads a balance, trades through the pool on Chiado and checks the new balance before it returns.'
