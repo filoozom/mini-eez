@@ -1,0 +1,132 @@
+// One fixed registry and gateway. The browser pays gas. This server has no posting key and
+// cannot forward arbitrary RPC, accept a caller's deployment or sign an arbitrary digest.
+const topic = '0xdde7ee78c68677e0267cd245020f3c334b842c9b03a282260e162b1310732a93'
+const word = n => BigInt(n).toString(16).padStart(64, '0')
+const quantity = n => '0x' + BigInt(n).toString(16)
+const addr = s => /^0x[0-9a-f]{40}$/i.test(s)
+const hash = s => /^0x[0-9a-f]{64}$/i.test(s)
+const decimal = s => typeof s === 'string' && /^[1-9][0-9]{0,24}$/.test(s) && BigInt(s) <= 10n ** 24n
+
+function reply(data, status=200) {
+  return Response.json(data, {status, headers: {
+    'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff',
+    'Cross-Origin-Resource-Policy':'same-origin'
+  }})
+}
+
+export function client(endpoint) {
+  return async calls => {
+    const body = calls.map(([method,params],id) => ({jsonrpc:'2.0',id,method,params}))
+    const r = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body), signal:AbortSignal.timeout(18000), redirect:'manual'})
+    if (!r.ok) throw new Error('RPC unavailable')
+    const replies = await r.json()
+    if (!Array.isArray(replies) || replies.length !== body.length) throw new Error('invalid RPC batch')
+    const ordered = new Map(replies.map(row => [row.id,row]))
+    return calls.map((_,i) => {
+      const row = ordered.get(i)
+      if (!row || row.error || row.result == null) throw new Error('RPC response missing')
+      return row.result
+    })
+  }
+}
+
+// Pin all reads to one L1 block, including inventory, pool quote and the wallet's smart account.
+export async function snapshot(rpc, d, wallet, intent) {
+  const [chain, head] = await rpc([['eth_chainId',[]],['eth_getBlockByNumber',['latest',false]]])
+  if (Number(chain) !== 10200 || d.chainId !== 10200 || !hash(head.hash) || Number(head.number) < d.registrationBlock)
+    throw new Error('wrong chain')
+  const view = (to,data) => ['eth_call',[{to,data},{blockHash:head.hash}]]
+  const isSwap = ['swap','demo'].includes(intent?.kind)
+  const [row, signer, r0, r1, va, vb, app, quoted] = await rpc([
+    view(d.eez,'0xef678d27' + word(d.rollupId)),
+    view(d.proofSystem,'0x238ac933'),
+    view(d.amm,'0x443cb4bc'),view(d.amm,'0x5a76f25e'),
+    view(d.tokenA,'0x70a08231'+word(d.vault)),view(d.tokenB,'0x70a08231'+word(d.vault)),
+    view(d.gateway,'0xc995055d'+word(wallet || 0)),
+    ...(isSwap ? [view(d.amm,'0xca706bcf'+word(d.tokenA)+word(intent.amount))] : [])
+  ])
+  if (!/^0x[0-9a-f]{192}$/i.test(row) || BigInt('0x'+row.slice(2,66)) !== BigInt(d.rollupManager) ||
+      ![signer,r0,r1,va,vb,app].every(hash) || BigInt(signer) !== BigInt(d.proofSigner))
+    throw new Error('registration mismatch')
+  const [a,b] = BigInt(d.tokenA)<BigInt(d.tokenB) ? [r0,r1] : [r1,r0]
+  const data = {
+    l1Block:Number(head.number),blockHash:head.hash,root:'0x'+row.slice(66,130),
+    pool:{address:d.amm,a:String(BigInt(a)),b:String(BigInt(b))},held:{A:String(BigInt(va)),B:String(BigInt(vb))},
+    demo:wallet ? '0x'+app.slice(-40) : null,
+    quote:isSwap ? String(BigInt(quoted)) : null
+  }
+  if (!intent) {
+    const ranges = []
+    for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
+      const to = Math.min(from + 4999,data.l1Block)
+      ranges.push(['eth_getLogs',[{fromBlock:quantity(from),toBlock:quantity(to),address:d.gateway,topics:[topic]}]])
+    }
+    const logs = []
+    for (let i=0; i<ranges.length; i+=10) {
+      const pages = await rpc(ranges.slice(i,i+10))
+      for (const page of pages) logs.push(...page)
+    }
+    data.logs = logs.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber))
+  }
+  const [check] = await rpc([['eth_getBlockByNumber',[head.number,false]]])
+  if (check.hash !== head.hash) throw new Error('reorg')
+  return data
+}
+
+export async function handle(request, deployment, rpc, sign) {
+  const url = new URL(request.url)
+  if (!deployment) return reply({error:'Chiado is not configured.'},503)
+  const wallet = url.searchParams.get('wallet')
+  if (wallet !== null && !addr(wallet)) return reply({error:'Invalid wallet address.'},400)
+  try {
+    if (url.pathname === '/api/attester' && request.method === 'GET') {
+      if (!sign) return reply({error:'Read-only. Signing is disabled on this server.'},503)
+      // Check the configured attester without signing a message.
+      try {
+        const {address} = await sign({action:'identity',deployment})
+        if (addr(address) && address.toLowerCase() === deployment.proofSigner.toLowerCase())
+          return reply({address,rollupId:deployment.rollupId,chainId:deployment.chainId})
+      } catch {}
+      return reply({error:'The test attester is unavailable.'},503)
+    }
+    if (url.pathname === '/api/state' && request.method === 'GET') {
+      return reply({...await snapshot(rpc, deployment, wallet), readOnly:!sign})
+    }
+    if (url.pathname !== '/api/attest' || request.method !== 'POST') return reply({error:'Unknown route.'},404)
+    if (request.headers.get('origin') !== url.origin || request.headers.get('x-eez-mini') !== '1' ||
+        request.headers.get('content-type') !== 'application/json')
+      return reply({error:'A same-origin signing request is required.'},403)
+    if (!sign) return reply({error:'Read-only. Signing is disabled on this server.'},503)
+    // Reject oversized submissions even with no Content-Length. Never log the body.
+    const reader = request.body?.getReader()
+    if (!reader) return reply({error:'Missing batch.'},400)
+    const limit = 68 * 1024
+    let size = 0
+    const chunks = []
+    while (true) {
+      const part = await reader.read()
+      if (part.done) break
+      size += part.value.byteLength
+      if (size > limit) { await reader.cancel(); return reply({error:'Batch too large.'},413) }
+      chunks.push(part.value)
+    }
+    let body
+    try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
+    const {witness,intent} = body || {}
+    if (!wallet || !decimal(intent?.amount) || !addr(intent?.user) ||
+        !['deposit','fund','swap','demo'].includes(intent?.kind) || typeof witness !== 'string' ||
+        witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
+      return reply({error:'Invalid action or witness.'},400)
+    const current = await snapshot(rpc,deployment,wallet,intent)
+    if (intent.root !== current.root || (current.quote !== null && current.quote !== intent.quote))
+      return reply({error:'State or price changed. Refresh balances and try again.'},409)
+    let verdict
+    try { verdict = await sign({witness,intent,deployment,snapshot:current}) }
+    catch { return reply({error:'The signer could not verify this batch. Refresh balances and try again.'},422) }
+    if (!hash(verdict.digest) || !/^0x[\da-f]{130}$/i.test(verdict.proof)) throw new Error('bad proof')
+    return reply({proof:verdict.proof,digest:verdict.digest})
+  } catch {
+    return reply({error:'Unable to verify Chiado state. Please retry.'},503)
+  }
+}
