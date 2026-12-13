@@ -23,10 +23,10 @@ docker compose --env-file /dev/null -f docker-compose.yaml up --build --wait
 ```
 
 Open [the website](http://127.0.0.1:8080/) and walk through the
-[architecture](http://127.0.0.1:8080/#architecture). Choose **Try a swap** to spend
-practice tokens in the browser or [inspect Chiado rollup 5](http://127.0.0.1:8080/#chiado).
+[architecture](http://127.0.0.1:8080/#architecture). [Inspect Chiado rollup 5](http://127.0.0.1:8080/#activity)
+or choose **Swap on Chiado** for a live quote.
 The default stack needs no keys, login, build toolchain or extra checkout. It serves
-the checked-in WASM, runs both practice routes and reads live state. Stop it with
+the checked-in WASM, replays Chiado events in your browser and checks the resulting root. Stop it with
 `docker compose --env-file /dev/null -f docker-compose.yaml down`.
 
 For wallet transactions, the operator must first [enable the registered attester](docs/DOCKER_HANDOFF.md#enable-signing-only-on-an-authorized-host).

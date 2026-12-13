@@ -1,7 +1,7 @@
 # Docker Compose handoff for the next operator
 
-Start with the **keyless stack**. It serves the architecture walkthrough, both
-practice swaps and a read-only view of Chiado rollup 5. Only enable signing on a
+Start with the **keyless stack**. It serves the architecture walkthrough,
+live quotes and a read-only view of Chiado rollup 5. Only enable signing on a
 host authorized to hold the registered test attester. **Never request or mount the
 deployment key, a browser wallet seed, the repository SSH key or a project `.env`.**
 
@@ -36,7 +36,7 @@ precedence. If port 8080 is busy, export `MINI_PORT=18080` before starting and u
 that port throughout. Open [the website](http://127.0.0.1:8080/) using the exact
 origin. `/api/state` should include `"readOnly":true`. The health checks exercise
 local services. The state request also tests Chiado connectivity and registration.
-Try a swap on **Browser**. **Chiado** should show live data with posting disabled.
+Choose **Swap on Chiado**. Check for a live quote with posting disabled.
 
 ## What runs
 

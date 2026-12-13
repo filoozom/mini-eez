@@ -11,7 +11,7 @@ if (dest === resolve(root) || manifest(root).project_id !== manifest(dest).proje
 const copy = (from,to=from) => copyFileSync(resolve(root,from),resolve(dest,to))
 mkdirSync(resolve(dest,'public'),{recursive:true})
 for (const name of ['app.mjs','architecture.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs',
-  'runtime.mjs','deployment.mjs','mini.wasm','example.json','mark.svg','layers.svg','styles.css',
+  'runtime.mjs','deployment.mjs','mini.wasm','mark.svg','layers.svg','styles.css',
   'geist.woff2','geist-mono.woff2','geist-LICENSE.txt','geist-mono-LICENSE.txt'])
   copy('dist/'+name,'public/'+name)
 for (const file of ['index.html','runtime.mjs','deployment.mjs']) copy('dist/'+file,'worker/'+file)

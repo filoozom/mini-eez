@@ -34,20 +34,14 @@ function inspect(batch, history) {
   const [a,b] = batch.supply
   const n = batch.entries.filter(e => e.effective).length
   const amount = (change, symbol) => format(change.before,18) + ' to ' + format(change.settled,18) + ' ' + symbol
-  if (history.retry?.includedPost === batch.post || batch.failedAttempts?.length) {
-    body.append(node('p','','The first post reverted after a price change. The node replayed the same signed transaction against fresh reserves. Only the successful post changed the balance.'))
-  } else if (history.partial?.post === batch.post) {
-    body.append(node('p','','The deposit settled. The other transaction reverted and all four of its calls rolled back.'))
-  } else if (!n) {
-    body.append(node('p','','No entry took effect. The batch was posted but the consuming transaction did not arrive in the same block.'))
-  } else if (batch.entries.length === 4 && n === 4) {
+  if (batch.entries.length === 4 && n === 4) {
     body.append(node('p','','One L1 transaction consumed all four prepared L2 calls in this block.'))
   } else if (batch.entries[0].steps.length === 5 && n === 1) {
     const out = batch.entries[0].steps[2].call.result
     body.append(node('p','','The pool returned ' + format(out,18) + ' B. The last call pulled that exact amount into the vault.'))
   }
   const link = node('a','text','View on Chiado Blockscout')
-  if (history.live && !history.localTest) {
+  if (!history.localTest) {
     link.href = 'https://gnosis-chiado.blockscout.com/tx/' + batch.post
     link.target = '_blank'
     link.rel = 'noopener noreferrer'
@@ -85,9 +79,7 @@ function inspect(batch, history) {
     'Attester':batch.attester, 'Poster':batch.poster, 'Vault':batch.vault,
     'Batch digest':batch.publicInputsHash, 'Witness':numbered(batch.witnessBytes) + ' bytes',
     'Trie paths':numbered(batch.trieBytes) + ' bytes', 'Keys touched':batch.keysTouched,
-    'Gas used':batch.gasUsed == null ? undefined : numbered(batch.gasUsed),
-    'Earlier post':history.retry?.includedPost === batch.post ? history.retry.failedPost : batch.failedAttempts?.[0]?.l1Tx,
-    'Reverted consumer':history.partial?.post === batch.post ? history.partial.reverted : undefined
+    'Gas used':batch.gasUsed == null ? undefined : numbered(batch.gasUsed)
   })))
   return body
 }
@@ -117,16 +109,15 @@ function card(batch, index, history, target) {
   return detail
 }
 
-export function explorer(history, example, target) {
+export function explorer(history, target) {
   const complete = history.batches.length
   const effective = history.batches.flatMap(b => b.entries).filter(e => e.effective).length
-  const intro = example ? 'Recorded run · Offline EVM. ' : history.localTest ? 'Local Anvil · Wallet activity. ' :
-    history.live ? 'Gnosis Chiado · Rollup ' + history.rollupId + '. ' : 'Browser sandbox · This tab only. '
+  const intro = history.localTest ? 'Local Anvil · Wallet activity. ' : 'Gnosis Chiado · Rollup ' + history.rollupId + '. '
   const summary = $('#activity-intro')
   summary.textContent = intro + complete + (complete === 1 ? ' batch' : ' batches') +
     ' through block ' + numbered(history.l1Block) + '.'
   if (complete) summary.append(' ' + effective + (effective === 1 ? ' entry' : ' entries') + ' took effect.')
-  if (history.live && !history.localTest) {
+  if (!history.localTest) {
     const registration = node('a','text','Registered in block ' + numbered(history.registrationBlock))
     registration.href = 'https://gnosis-chiado.blockscout.com/block/' + history.registrationBlock
     registration.target = '_blank'
@@ -147,9 +138,7 @@ export function explorer(history, example, target) {
   search.value = ''
   const records = history.batches.map((batch,i) => {
     const text = [batch.block, batch.post, batch.settledRoot, batch.preRoot, batch.publicInputsHash, title(batch),
-      ...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer]), batch.failedAttempts?.[0]?.l1Tx,
-      history.retry?.includedPost === batch.post ? history.retry.failedPost : '',
-      history.partial?.post === batch.post ? history.partial.reverted : ''].join(' ').toLowerCase()
+      ...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer])].join(' ').toLowerCase()
     return {batch,i,text}
   }).reverse()
   function filter(focus) {
@@ -160,7 +149,7 @@ export function explorer(history, example, target) {
       const empty = node('p','empty',q ? 'No matching batches.' : 'No batches yet. ')
       if (!q) {
         const deposit = node('a','text','Deposit test A to get started')
-        deposit.href = history.live ? '#chiado' : '#swap'
+        deposit.href = '#swap'
         empty.append(deposit)
       }
       $('#batches').append(empty)
@@ -174,7 +163,7 @@ export function explorer(history, example, target) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(history,null,2)], {type:'application/json'}))
     const link = node('a')
     link.href = url
-    link.download = 'eez-mini-' + (example ? 'example' : history.live ? 'chiado' : 'sandbox') + '.json'
+    link.download = history.localTest ? 'eez-mini-anvil.json' : 'eez-mini-chiado.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }

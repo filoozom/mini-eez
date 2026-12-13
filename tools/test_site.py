@@ -46,15 +46,16 @@ def wallet_test(page, base):
     page.add_init_script("""window.walletEvents = {}
         window.ethereum = {request:req=>window.anvilOnly(req),
           on:(name,fn)=>window.walletEvents[name]=fn}""")
-    page.goto(base)
-    page.locator("#network").click()
-    page.locator("[data-network=chiado]").click()
+    # A hash-only navigation would keep the previous document without the injected provider.
+    page.goto("about:blank")
+    page.goto(base + "#chiado")
     expect(page.locator("#network-name")).to_have_text("Local Anvil")
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     page.locator("#wallet").click()
     expect(page.locator("#faucet")).to_be_enabled()
     for origin in ("user", "demo"):
         page.locator(f"[data-account={origin}]").click()
+        before = int(page.locator("#balance-a").get_attribute("title"))
         page.locator("#faucet").click()
         page.locator("#fund-amount").fill("250")
         page.locator("#fund-form button").click()
@@ -74,6 +75,11 @@ def wallet_test(page, base):
         expect(page.locator("#progress")).to_contain_text("Deposit settled")
         expect(page.locator("#check-pending")).to_be_hidden()
         assert not page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('eez-mini:pending:'))")
+        page.locator(".max").click()
+        expect(page.locator("#amount")).to_have_value(str(before + 250))
+        for value in ("0", "1.0000000000000000001", "1e2", "-2", str(before + 251), "0.000000000000000001"):
+            page.locator("#amount").fill(value)
+            expect(page.locator("#submit-swap")).to_be_disabled()
         page.locator("#amount").fill("100")
         page.locator("#submit-swap").click()
         expect(page.locator("#progress")).to_contain_text("Swap settled")
@@ -82,7 +88,7 @@ def wallet_test(page, base):
     assert len(sends) == 4 and len(set(sends)) == 3
     page.locator("#last-result a").click()
     expect(page.locator(".batch[open] h3")).to_have_count(4)
-    assert "#chiado/activity/" in page.url
+    assert "#activity/" in page.url
     page.reload()
     expect(page.locator("#network-name")).to_have_text("Local Anvil")
     expect(page.locator(".batch[open] h3")).to_have_count(4)
@@ -99,9 +105,6 @@ def wallet_test(page, base):
     expect(page.locator("#faucet")).to_be_enabled()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
-    page.locator("#network").click()
-    page.locator("[data-network=browser]").click()
-    expect(page.locator("#balance-a")).to_have_text("500", timeout=20000)
     print("Four Anvil approvals. A reload restored the pending receipt without a duplicate post.")
 
 
@@ -121,17 +124,28 @@ def exercise(page, base, capture):
     for _ in range(3):
         page.locator("#step-advance").click()
     expect(page.locator("#step-title")).to_have_text("Read the new balance")
-    page.locator("#open-example").click()
-    expect(page.locator(".batch[open] h3")).to_have_count(4)
-    page.locator("#search").fill("0x78c575eded460c07284")
-    expect(page.locator(".batch")).to_have_count(1)
-    page.locator(".batch > summary").click()
-    expect(page.locator(".batch-body .note")).to_have_count(4)
-    page.locator(".batch-body details").first.locator("summary").click()
-    snap("partial")
+    page.locator(".legend-bar a").click()
+    expect(page.locator("#download")).to_be_enabled(timeout=46000)
+    expect(page.locator("#activity-intro")).to_contain_text("through block")
+    snap("activity")
+    with page.expect_download() as downloaded:
+        page.locator("#download").click()
+    output = json.loads(downloaded.value.path().read_text())
+    assert output["chainId"] == 10200 and output["live"] and all(item["covered"] for item in output["inventory"])
+    assert "seed" not in json.dumps(output).lower()
+    if output["batches"]:
+        latest = output["batches"][-1]
+        page.locator("#search").fill(latest["post"])
+        expect(page.locator(".batch")).to_have_count(1)
+        page.locator(".batch > summary").click()
+        expect(page.locator(".batch-body")).to_be_visible()
+        snap("batch")
+    page.locator("#search").fill("no matching transaction")
+    expect(page.locator(".empty")).to_contain_text("No matching batches")
     page.locator("#open-app").click()
-    expect(page.locator("#balance-a")).to_have_text("500", timeout=20000)
-    expect(page.locator("#quote")).to_have_attribute("title", "99.600698103990321649")
+    expect(page.locator("#state-root")).to_have_attribute("title",output["root"])
+    expect(page.locator("#balance-a")).to_have_text("—")
+    expect(page.locator("[data-network], #networks, #reset-session, #stale")).to_have_count(0)
     snap("swap")
     for value in ("100", "1000", "1000000", "0.00000000001"):
         page.locator("#amount").fill(value)
@@ -140,40 +154,10 @@ def exercise(page, base, capture):
             text.selectNodeContents(el)
             return text.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1
         }"""), (value, page.viewport_size)
-    for value in ("0", "1.0000000000000000001", "1e2", "-2", "501", "0.000000000000000001"):
-        page.locator("#amount").fill(value)
-        expect(page.locator("#submit-swap")).to_be_disabled()
-    page.locator(".max").click()
-    expect(page.locator("#amount")).to_have_value("500")
-    page.locator("#amount").fill("100")
-    page.locator("#submit-swap").click()
-    expect(page.locator("#balance-b")).to_have_attribute("title", "99.600698103990321649")
-    expect(page.locator(".timeline .done")).to_have_count(5)
     page.locator("[data-account=demo]").click()
-    page.locator("#submit-swap").click()
-    expect(page.locator("#balance-b")).to_have_attribute("title", "99.402191926712676434")
-    expect(page.locator(".timeline .done")).to_have_count(4)
+    expect(page.locator("#trace li")).to_have_count(4)
     page.locator("[data-account=user]").click()
-    page.locator("#stale").check()
-    page.locator("#submit-swap").click()
-    expect(page.locator("#last-result")).to_contain_text("settled on retry")
-    snap("receipt")
-    page.locator("#faucet").click()
-    page.locator("#fund-amount").fill("1.25")
-    page.locator("#fund-form button").click()
-    expect(page.locator("#balance-a")).to_have_text("301.25")
-    page.locator("#last-result a").click()
-    expect(page.locator(".batch")).to_have_count(6)
-    with page.expect_download() as downloaded:
-        page.locator("#download").click()
-    output = json.loads(downloaded.value.path().read_text())
-    assert len(output["batches"]) == 6 and all(item["equal"] for item in output["inventory"])
-    assert "seed" not in json.dumps(output)
-    page.locator("#open-app").click()
-    page.locator("#reset-session").click()
-    page.locator("#reset-confirm").click()
-    expect(page.locator("#balance-a")).to_have_text("500")
-    expect(page.locator("#batch-count")).to_have_text("2")
+    expect(page.locator("#trace li")).to_have_count(5)
 
 
 def main():
@@ -197,7 +181,7 @@ def main():
             exercise(page, base, args.capture)
             if args.anvil and width == 1440:
                 wallet_test(page, base)
-            if args.read_only:
+            if not args.anvil:
                 page.goto(base + "#chiado")
                 expect(page.locator("#submit-swap")).to_have_text("Chiado is read-only", timeout=46000)
                 expect(page.locator("#submit-swap")).to_be_disabled()
@@ -208,12 +192,8 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 if args.capture:
                     page.screenshot(path=str(args.capture / f"eez-read-only-{width}.png"), full_page=True)
-                page.locator("#network").click()
-                page.locator("[data-network=browser]").click()
-                expect(page.locator("#submit-swap")).to_be_enabled()
-                expect(page.locator("#balance-a")).to_have_text("500")
             assert not errors, errors
-            print(f"PASS  {width}px · overview, recorded run, both routes, retry, deposit, export, reset", flush=True)
+            print(f"PASS  {width}px · overview, both routes, Chiado replay, search, live quote and export", flush=True)
             page.close()
         browser.close()
 

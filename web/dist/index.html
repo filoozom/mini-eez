@@ -22,10 +22,9 @@
         <a href="#activity">Activity</a>
       </nav>
       <div class="tools">
-        <button id="network" class="network" aria-label="Choose network" aria-haspopup="dialog">
-          <span class="status"></span><span id="network-name">Browser</span>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-        </button>
+        <span id="network" class="network">
+          <span class="status"></span><span id="network-name">Chiado</span>
+        </span>
         <a href="#swap" class="button dark small" id="open-app">Open dApp</a>
       </div>
     </div>
@@ -39,13 +38,12 @@
             <h1>One swap,<br><em>two chains.</em></h1>
             <p>EEZ Mini is a Rust rollup. Swap tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
             <div class="actions">
-              <a class="button primary" href="#swap">Try a swap</a>
+              <a class="button primary" href="#swap">Swap on Chiado</a>
               <a class="button light" href="#architecture">
                 <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.2 6.6v6.8l5-3.4Z" stroke-width="1" fill="currentColor"/></svg>
                 How it works
               </a>
             </div>
-            <a class="try-live" href="#chiado" hidden>Use the Chiado testnet</a>
           </div>
           <div class="blueprint" role="img" aria-label="EEZ Mini is the upper layer. EEZ verifies its batches and routes calls to the vault and pool on Gnosis Chiado below.">
             <img class="stack" src="layers.svg" width="650" height="520" alt="">
@@ -82,7 +80,7 @@
             </div>
           </div>
         </div>
-        <div class="legend-bar"><span>Example from a recorded run with 100 test A.</span><a class="text" id="open-example" href="#example/2">Inspect the recorded batch</a></div>
+        <div class="legend-bar"><span>Illustration with 100 test A. Live prices depend on the pool.</span><a class="text" href="#activity">See Chiado batches</a></div>
       </section>
       <div class="about">
         <section class="section wrap about-grid">
@@ -93,8 +91,8 @@
           <div class="questions">
             <details open><summary>What does the rollup store?</summary><p>A small Rust program tracks token balances, supply and account nonces. A Merkle trie commits this data to a single state root. Each L2 user signs their transactions with ML-DSA-44.</p></details>
             <details><summary>How can both chains share a result?</summary><p>The batch builder simulates the calls, then commits to their inputs and outputs. EEZ checks them as they execute. For a swap starting on L2, the rollup credits the amount actually returned by the pool.</p></details>
-            <details><summary>What happens if a call fails?</summary><p>A changed swap price can invalidate a post. The node can try the signed transaction again within its price limit. A call scheduled by L1 only counts if an L1 transaction consumes it successfully in the same block.</p><a class="text" href="#example/11">See a partially settled batch</a></details>
-            <details><summary>What does my browser do?</summary><p>In the sandbox, WebAssembly runs the Rust node and an in-memory EVM in this tab. On Chiado, your browser builds the batch and checks its attestation. Your wallet pays gas for one transaction to the gateway. The gateway posts the batch and runs any prepared L1 calls in the same transaction.</p></details>
+            <details><summary>What happens if a call fails?</summary><p>The gateway posts and executes the batch in one transaction. If a call fails or the pool returns a different amount, the transaction can revert. Your balances stay put, but a mined transaction still costs gas. Refresh the quote before trying again.</p></details>
+            <details><summary>What does my browser do?</summary><p>WebAssembly runs the Rust rollup in this tab. It rebuilds balances from Chiado events, checks the state root against EEZ, builds the next batch and verifies its attestation. Your wallet sends one transaction to the gateway on Chiado.</p></details>
             <details><summary>Who verifies the batch?</summary><p>An ECDSA attester runs the Rust transition on a witness containing the touched trie paths. EEZ checks its signature on L1. This test rollup trusts that signer. It does not use a production zero-knowledge proof.</p></details>
           </div>
         </section>
@@ -103,8 +101,7 @@
     <section id="swap" class="app-page wrap" hidden>
       <div class="page-title">
         <div><div class="eyebrow"><span class="slashes"></span>Rollup dApp</div><h1>Swap tokens</h1></div>
-        <button class="button light small" id="reset-session">Reset session</button>
-        <div class="actions" id="wallet-tools" hidden>
+        <div class="actions" id="wallet-tools">
           <button class="button light small" id="refresh">Refresh</button>
           <button class="button dark small" id="wallet">Connect wallet</button>
         </div>
@@ -132,9 +129,7 @@
             </div>
             <div class="terms">
               <div class="row"><span>Pool fee (0.3%)</span><span id="fee">—</span></div>
-              <div class="row"><span id="min-label">Minimum received</span><span id="min-out">—</span></div>
-              <label id="stale-option"><input id="stale" type="checkbox">Simulate a price change</label>
-              <p id="stale-note" hidden>A second trader sells 2,000 A after simulation. Watch the node retry within a 10% price limit.</p>
+              <div class="row"><span>Pool minimum (1% limit)</span><span id="min-out">—</span></div>
             </div>
             <p id="validation" role="alert"></p>
             <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
@@ -160,7 +155,7 @@
     <section id="activity" class="app-page wrap" hidden>
       <div class="page-title">
         <div><div class="eyebrow"><span class="slashes"></span>Batch explorer</div><h1>Activity</h1></div>
-        <div class="tabs"><a href="#activity">Your network</a><a href="#example">Recorded run</a></div>
+        <button class="button light small" id="refresh-activity">Refresh</button>
       </div>
       <p class="lead" id="activity-intro"></p>
       <div class="row inventory" id="inventory"></div>
@@ -179,12 +174,6 @@
       <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#activity">Activity</a>
     </div>
   </footer>
-  <dialog id="networks">
-    <div class="row"><h2>Choose network</h2><button class="close" aria-label="Close dialog">×</button></div>
-    <button class="choice" data-network="browser"><b>Browser sandbox</b><small>Runs the node and EVM in this tab with disposable tokens. Reloading starts a fresh session.</small></button>
-    <button class="choice" data-network="chiado" hidden><b id="chiado-name">Gnosis Chiado</b><small id="live-description"></small></button>
-    <p id="network-detail">The local EVM uses the Chiado chain ID for signatures. Its blocks live only in this tab.</p>
-  </dialog>
   <dialog id="fund">
     <div class="row"><h2>Add test A</h2><button class="close" aria-label="Close dialog">×</button></div>
     <p id="fund-description"></p>
@@ -194,11 +183,6 @@
       <p id="fund-validation" role="alert"></p>
       <button class="button primary wide">Deposit A</button>
     </form>
-  </dialog>
-  <dialog id="reset">
-    <div class="row"><h2>Reset session?</h2><button class="close" aria-label="Close dialog">×</button></div>
-    <p>This clears your browser balances and transaction history. The recorded example stays available.</p>
-    <div class="actions"><button class="button light cancel">Cancel</button><button class="button primary" id="reset-confirm">Reset session</button></div>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

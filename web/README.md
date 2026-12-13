@@ -9,12 +9,8 @@ are public. Use test tokens only.
 
 ## Try it
 
-- **Browser sandbox.** Choose **Try a swap**. The tab starts with 500 A for the L2 account
-  and 300 A for the L1 contract. Swap 100 A, open the receipt, then try the L1 tab.
-  The simulated price change on the L2 route demonstrates a revert and retry.
-  Reloading starts a new session. The sandbox uses public fixture keys and an in-memory EVM.
 - **Chiado in a fresh clone.** See the latest root, pool quote, vault backing and batch
-  history. The default services cannot sign. The practice sandbox stays available.
+  history. The default services cannot sign.
 - **Chiado with signing enabled.** Use an injected Ethereum wallet. Choose **Connect wallet**.
   Approve the switch to Gnosis Chiado, chain 10200. The [Gnosis test faucet](https://faucet.gnosischain.com/?chain=chiado)
   supplies gas. Choose **+ Add test A** for the selected account and approve the deposit.
@@ -22,7 +18,7 @@ are public. Use test tokens only.
   zero-value transaction to the [gateway](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e).
   Check the network and gateway in the wallet. A mined revert still costs test gas.
 - **Activity.** Open a batch to see calls, amounts, root changes, the attester, public
-  inputs and transaction links. The recorded run is a separate offline scenario.
+  inputs and transaction links.
   Exported JSON also works with `python3 tools/replay.py <file> --html replay.html`.
 
 The L2 test key is a random ML-DSA-44 seed in local storage, scoped to this site,
@@ -103,7 +99,7 @@ finalized. Their total fee was 0.000007969964789363 test xDAI.
 
 ## Run and verify
 
-Run commands from the repository root. The checked-in sandbox requires Node 22+ only.
+Run commands from the repository root. The read-only preview uses Node 22+ and the public Chiado RPC.
 
 ```bash
 node web/dev.mjs                 # http://127.0.0.1:4188
@@ -113,12 +109,12 @@ python3 tools/test_compose.py    # isolated Docker test, local daemon and no ope
 ```
 
 For a rebuild, use the [repository prerequisites](../README.md#run-it-without-a-network)
-plus the WASI target. The build first recreates the offline fixture with Forge.
+plus the WASI target. The WASM build is independent of the offline Forge fixture.
 
 ```bash
 rustup target add wasm32-wasip1
 web/build.sh
-WITH_WEB=1 tools/verify.sh       # includes rebuild and browser versus native comparisons
+WITH_WEB=1 tools/verify.sh       # includes the WASM rebuild, proof and replay tests
 e2e/web.sh --test                # four disposable Anvil transactions and independent replay
 ```
 

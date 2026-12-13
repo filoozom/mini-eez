@@ -12,7 +12,6 @@
 !dist/wallet.mjs
 !dist/index.html
 !dist/styles.css
-!dist/example.json
 !dist/mini.wasm
 !dist/layers.svg
 !dist/mark.svg
