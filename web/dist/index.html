@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8faff">
+  <meta name="description" content="Explore EEZ Mini, a Rust rollup that calls Gnosis Chiado contracts. Swap test tokens and inspect every cross-chain call.">
+  <title>EEZ Mini · Synchronous rollup</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap topbar">
+      <a class="brand" href="#overview" aria-label="EEZ Mini home"><img src="mark.svg" alt="" width="34" height="34"><b>EEZ</b><span>mini</span></a>
+      <nav aria-label="Main">
+        <a href="#overview">Overview</a>
+        <a href="#architecture">Architecture</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content">
+    <section id="home">
+      <div class="hero">
+        <div class="wrap hero-grid">
+          <div class="pitch">
+            <div class="eyebrow"><span class="slashes"></span>Synchronous rollup</div>
+            <h1>One swap,<br><em>two chains.</em></h1>
+            <p>EEZ Mini is a Rust rollup. Swap tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
+            <div class="actions">
+              <a class="button light" href="#architecture">
+                <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.2 6.6v6.8l5-3.4Z" stroke-width="1" fill="currentColor"/></svg>
+                How it works
+              </a>
+            </div>
+          </div>
+          <div class="blueprint" role="img" aria-label="EEZ Mini is the upper layer. EEZ verifies its batches and routes calls to the vault and pool on Gnosis Chiado below.">
+            <img class="stack" src="layers.svg" width="650" height="520" alt="">
+            <div class="callout l2"><span>L2</span><strong>EEZ Mini</strong><small>Rust rollup</small></div>
+            <div class="callout eez"><span>EEZ</span><strong>Call routing</strong><small>Batch verification</small></div>
+            <div class="callout l1"><span>L1</span><strong>Chiado</strong><small>Vault &amp; pool</small></div>
+          </div>
+        </div>
+      </div>
+      <section id="architecture" class="section wrap">
+        <div class="section-top">
+          <div>
+            <div class="eyebrow"><span class="slashes"></span>Architecture</div>
+            <h2>Follow a swap</h2>
+          </div>
+          <div class="tabs route" aria-label="Swap origin" role="group">
+            <button data-route="user" aria-pressed="true">Start on L2</button>
+            <button data-route="demo" aria-pressed="false">Start on L1</button>
+          </div>
+        </div>
+        <p id="route-summary" class="lead"></p>
+        <div class="walkthrough">
+          <div id="route-flow" class="flow" role="group" aria-label="Inspect a step"></div>
+          <div class="step-info">
+            <div aria-live="polite">
+              <div id="step-location" class="micro"></div>
+              <h3 id="step-title"></h3>
+              <p id="step-text"></p>
+            </div>
+            <div class="call-box">
+              <div id="step-code" class="mono"></div>
+              <div id="step-result"></div>
+              <button id="step-advance" class="text">Next step</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="about">
+        <section class="section wrap about-grid">
+          <div>
+            <div class="eyebrow"><span class="slashes"></span>Under the hood</div>
+            <h2>What runs where?</h2>
+          </div>
+          <div class="questions">
+            <details open><summary>What does the rollup store?</summary><p>A small Rust program tracks token balances, supply and account nonces. A Merkle trie commits this data to a single state root. Each L2 user signs their transactions with ML-DSA-44.</p></details>
+            <details><summary>How can both chains share a result?</summary><p>The batch builder simulates the calls, then commits to their inputs and outputs. EEZ checks them as they execute. For a swap starting on L2, the rollup credits the amount actually returned by the pool.</p></details>
+            <details><summary>What happens if a call fails?</summary><p>A changed swap price can invalidate a post. The node can try the signed transaction again within its price limit. A call scheduled by L1 only counts if an L1 transaction consumes it successfully in the same block.</p></details>
+            <details><summary>What does my browser do?</summary><p>In the sandbox, WebAssembly runs the Rust node and an in-memory EVM in this tab. On Chiado, your browser builds the batch and checks its attestation. Your wallet pays gas for one transaction to the gateway. The gateway posts the batch and runs any prepared L1 calls in the same transaction.</p></details>
+            <details><summary>Who verifies the batch?</summary><p>An ECDSA attester runs the Rust transition on a witness containing the touched trie paths. EEZ checks its signature on L1. This test rollup trusts that signer. It does not use a production zero-knowledge proof.</p></details>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-row">
+      <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>EEZ</b><span>mini</span></a>
+      <span>Experimental rollup · Test tokens only</span>
+    </div>
+  </footer>
+</body>
+</html>
