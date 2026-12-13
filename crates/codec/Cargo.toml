@@ -1,0 +1,13 @@
+[package]
+name = "mini-codec"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "EEZ L1 data formats (ABI structs, call/rolling/entry/public-input hashes, batch calldata, events) for eez-mini"
+
+[dependencies]
+alloy-primitives = { version = "1.7", default-features = false }
+alloy-sol-types = { version = "1.7", default-features = false }
+
+[dev-dependencies]
+serde_json = "1"

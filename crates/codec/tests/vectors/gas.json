@@ -1,0 +1,1 @@
+{"note":"postAndVerifyBatch execution gas (excludes 21000 intrinsic + calldata), 1 L2Tx entry with 5 calls to a trivial target, ECDSA proof system","cold_two_new_proxies":826380,"warm_existing_proxies":222626}
