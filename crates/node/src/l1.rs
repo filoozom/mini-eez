@@ -1,7 +1,10 @@
-//! Read-only L1 access and deployment manifests.
+//! L1 access: a blocking JSON-RPC client, hex helpers, deployments.json, EOA signing.
 
-use alloy_primitives::{Address, B256, U256, hex};
+use alloy_consensus::{SignableTransaction, TxEip1559, TxEnvelope};
+use alloy_eips::eip2718::Encodable2718;
+use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use anyhow::{Context, Result, anyhow, bail};
+use k256::ecdsa::SigningKey;
 use serde_json::{Value, json};
 #[cfg(not(target_os = "wasi"))]
 use std::time::Duration;
@@ -149,6 +152,10 @@ impl Rpc {
     pub fn eth_call(&self, to: Address, data: &[u8], block: &str) -> Result<Vec<u8>> {
         as_bytes(&self.call("eth_call", json!([{"to": to, "data": hex::encode_prefixed(data)}, block]))?)
     }
+
+    pub fn send_raw(&self, raw: &[u8]) -> Result<B256> {
+        as_b256(&self.call("eth_sendRawTransaction", json!([hex::encode_prefixed(raw)]))?)
+    }
 }
 
 /// The L1 block the composer builds on.
@@ -280,6 +287,63 @@ pub fn to_l1(a: mini_stf::Address) -> Address {
 
 pub fn root_of(state: &mini_stf::State) -> B256 {
     B256::from(mini_stf::state_root(state))
+}
+
+// ------------------------------------------------------------------ keys and signing
+
+/// A secp256k1 key from a hex env var (never from files).
+pub fn key_from_env(var: &str) -> Result<SigningKey> {
+    let v = std::env::var(var).with_context(|| format!("env {var} not set"))?;
+    let b = hex::decode(v.trim())?;
+    Ok(SigningKey::from_slice(&b)?)
+}
+
+pub fn address_of(key: &SigningKey) -> Address {
+    let p = key.verifying_key().to_encoded_point(false);
+    Address::from_slice(&keccak256(&p.as_bytes()[1..])[12..])
+}
+
+/// `(r, s, y_parity)` over a raw 32-byte digest (low-s, as OpenZeppelin `ECDSA.recover` requires).
+pub fn sign_digest(key: &SigningKey, digest: B256) -> Result<(U256, U256, bool)> {
+    let (sig, rid) = key.sign_prehash_recoverable(digest.as_slice())?;
+    let (r, s) = sig.split_bytes();
+    Ok((U256::from_be_slice(&r), U256::from_be_slice(&s), rid.is_y_odd()))
+}
+
+/// Proof bytes accepted by ECDSAProofSystem over an independently recomputed digest.
+pub fn sign_proof(key: &SigningKey, digest: B256) -> Result<Vec<u8>> {
+    let (r, s, odd) = sign_digest(key, digest)?;
+    let mut p = Vec::with_capacity(65);
+    p.extend_from_slice(&r.to_be_bytes::<32>());
+    p.extend_from_slice(&s.to_be_bytes::<32>());
+    p.push(27 + odd as u8);
+    Ok(p)
+}
+
+/// Signs an EIP-1559 transaction and returns its EIP-2718 encoding.
+pub fn sign_tx(key: &SigningKey, tx: TxEip1559) -> Result<Vec<u8>> {
+    let (r, s, odd) = sign_digest(key, tx.signature_hash())?;
+    let signed = tx.into_signed(alloy_primitives::Signature::new(r, s, odd));
+    Ok(TxEnvelope::from(signed).encoded_2718())
+}
+
+/// A `postAndVerifyBatch` transaction from the poster.
+pub fn post_tx(rpc: &Rpc, key: &SigningKey, d: &Deployment, head: &Head, data: Vec<u8>, gas: u64) -> Result<Vec<u8>> {
+    let from = address_of(key);
+    let nonce = as_u64(&rpc.call("eth_getTransactionCount", json!([from, "pending"]))?)?;
+    let tip = rpc.call("eth_maxPriorityFeePerGas", json!([])).and_then(|v| as_u64(&v)).unwrap_or(1_000_000_000) as u128;
+    let tx = TxEip1559 {
+        chain_id: d.chain_id,
+        nonce,
+        gas_limit: gas,
+        max_fee_per_gas: 2 * head.base_fee as u128 + tip,
+        max_priority_fee_per_gas: tip,
+        to: d.eez.into(),
+        value: U256::ZERO,
+        access_list: Default::default(),
+        input: Bytes::from(data),
+    };
+    sign_tx(key, tx)
 }
 
 #[cfg(test)]
