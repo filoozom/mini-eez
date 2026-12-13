@@ -26,6 +26,12 @@ ureq = { version = "3", default-features = false, features = ["json", "rustls-no
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tiny_http = "0.12"
 
+# The same node, compiled as a reactor with an in-memory L1 for the website.
+[[example]]
+name = "browser"
+path = "src/browser.rs"
+crate-type = ["cdylib"]
+
 # A separate server-only reactor. No wallet access, posting key or Internet transport.
 [[example]]
 name = "attester"

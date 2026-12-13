@@ -1,5 +1,7 @@
 //! Socket-free integration harness. Forge deploys the real contracts. Only the block producer,
 //! RPC transport and builder relay are test doubles. All contract calls execute in revm.
+#[cfg(target_os = "wasi")]
+pub(crate) mod session;
 
 use super::*;
 use alloy_consensus::{Transaction, TxEip1559, TxEnvelope, transaction::SignerRecoverable};
