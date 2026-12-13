@@ -364,6 +364,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mini-core"
+version = "0.1.0"
+dependencies = [
+ "mini-codec",
+ "mini-stf",
+]
+
+[[package]]
 name = "mini-stf"
 version = "0.1.0"
 dependencies = [

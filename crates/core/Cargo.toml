@@ -1,0 +1,13 @@
+[package]
+name = "mini-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "eez-mini batch builder: inputs -> EEZ execution entries, roots and publicInputsHash"
+
+[dependencies]
+mini-stf = { path = "../stf" }
+mini-codec = { path = "../codec" }
+
+[dev-dependencies]
+mini-stf = { path = "../stf", features = ["signing"] }
