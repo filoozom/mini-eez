@@ -1,0 +1,103 @@
+# Start with "docker compose --env-file /dev/null up --build --wait".
+# This stack has no signing key.
+x-restricted: &restricted
+  init: true
+  privileged: false
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  ipc: none
+  pids_limit: 64
+  mem_limit: 192m
+  memswap_limit: 192m
+  cpus: 1.0
+  ulimits:
+    core: 0
+    nofile: {soft: 1024, hard: 1024}
+  restart: "on-failure:3"
+  logging:
+    driver: local
+    options: {max-size: "4m", max-file: "2"}
+
+x-health: &health
+  interval: 20s
+  timeout: 5s
+  start_period: 15s
+  start_interval: 2s
+  retries: 3
+
+services:
+  web:
+    <<: *restricted
+    build: ./web
+    user: "101:101"
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.5
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=0700,size=16m,nosuid,nodev,noexec
+    ports:
+      - "127.0.0.1:${MINI_PORT:-8080}:8080"
+    networks: [ingress, frontend]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+  api:
+    <<: *restricted
+    build: {context: ./web, dockerfile: worker/Dockerfile, target: api}
+    user: "10002:10001"
+    environment:
+      MINI_PUBLIC_ORIGIN: "${MINI_PUBLIC_ORIGIN:-http://127.0.0.1:${MINI_PORT:-8080}}"
+    networks: [frontend, chain]
+    depends_on:
+      rpc: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "worker/health.mjs"]
+
+  rpc:
+    <<: *restricted
+    build: {context: ./web, dockerfile: worker/Dockerfile, target: rpc}
+    user: "10003:10003"
+    networks: [chain, outbound]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/healthz"]
+
+  # Optional standalone follower. The wallet dApp does not require this service.
+  node:
+    <<: *restricted
+    profiles: [node]
+    build: .
+    user: "65534:65534"
+    environment:
+      MINI_L1_RPC: http://rpc:8082/
+    mem_limit: 512m
+    memswap_limit: 512m
+    ports:
+      - "127.0.0.1:${MINI_NODE_PORT:-8547}:8547"
+    networks: [ingress, chain]
+    depends_on:
+      rpc: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      start_period: 2m
+      test: ["CMD", "mini-node", "root"]
+
+networks:
+  # Docker does not publish ports for containers on internal networks alone.
+  # Give only the two loopback listeners a bridge with no outbound masquerade.
+  ingress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.enable_icc: "false"
+  frontend:
+    internal: true
+  chain:
+    internal: true
+  outbound: {}

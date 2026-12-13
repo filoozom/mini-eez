@@ -1,0 +1,27 @@
+# All web builds use web/ as the context. No operator files or host metadata.
+**
+!nginx.conf
+!dist/
+!dist/app.mjs
+!dist/architecture.mjs
+!dist/deployment.mjs
+!dist/explorer.mjs
+!dist/rollup.mjs
+!dist/runtime.mjs
+!dist/ui.mjs
+!dist/wallet.mjs
+!dist/index.html
+!dist/styles.css
+!dist/example.json
+!dist/mini.wasm
+!dist/layers.svg
+!dist/mark.svg
+!dist/geist.woff2
+!dist/geist-mono.woff2
+!dist/geist-LICENSE.txt
+!dist/geist-mono-LICENSE.txt
+!worker/
+!worker/api.mjs
+!worker/rpc.mjs
+!worker/health.mjs
+!worker/chiado.mjs
