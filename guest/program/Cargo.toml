@@ -1,0 +1,15 @@
+[package]
+name = "eez-mini-guest"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Zisk guest: witness -> mini_core::prove -> publicInputsHash"
+
+[dependencies]
+ziskos = { git = "https://github.com/0xPolygonHermez/zisk.git", tag = "v1.4.0-alpha" }
+mini-core = { path = "../../crates/core" }
+# Not used directly: only selects alloy-primitives' keccak256 backend (mini-codec's hashes)
+# so that the zisk tiny-keccak patch applies. Features unify; the default backend (sha3 0.11)
+# has no Zisk patch.
+alloy-primitives = { version = "1.7", default-features = false, features = ["tiny-keccak"] }

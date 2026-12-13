@@ -1,0 +1,26 @@
+# Standalone workspace (NOT a member of the eez-mini root workspace): the Zisk guest program
+# and its native input generator share one Cargo.lock, so the guest and the native reference
+# run on exactly the same crate versions (and the same patched hash crates).
+[workspace]
+resolver = "2"
+members = ["program", "host"]
+
+# Zisk precompile patches (only active on target_os = "zkvm", target_vendor = "zisk";
+# natively they behave exactly like upstream).
+[patch.crates-io]
+# sha3 0.10.x: used by mini-stf (Keccak-256) and fips204 (SHAKE128/256 inside ML-DSA).
+# fips204 0.5 requires sha3 >= 0.10.9 (+ `zeroize`), but Zisk only publishes a 0.10.8 patch,
+# so this is upstream 0.10.9 with the Zisk keccakf hook applied (see patches/.../PATCH-NOTES.md).
+sha3 = { path = "patches/sha3-0.10.9-zisk" }
+# tiny-keccak 2.0.2: alloy-primitives' keccak256 backend, selected in program/Cargo.toml.
+tiny-keccak = { git = "https://github.com/0xPolygonHermez/zisk-patch-tiny-keccak", tag = "patch-2.0.2-zisk-0.16.0+" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+# Symbol names carry crate hashes that depend on the absolute path of the path dependencies
+# (../crates/*), so an unstripped ELF differs between checkouts even though its loadable
+# segments are identical. Zisk transpiles stripped ELFs fine; this makes the ELF hash stable.
+strip = "symbols"

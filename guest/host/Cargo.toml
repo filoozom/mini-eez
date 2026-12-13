@@ -1,0 +1,11 @@
+[package]
+name = "eez-mini-inputgen"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Native witness/input generator and reference prover for the eez-mini Zisk guest"
+
+[dependencies]
+mini-core = { path = "../../crates/core" }
+mini-stf = { path = "../../crates/stf", features = ["signing"] }
