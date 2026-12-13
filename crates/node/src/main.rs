@@ -6,7 +6,7 @@ mod explain;
 pub mod follower;
 pub mod l1;
 mod node;
-mod sim;
+pub mod sim;
 
 use alloy_primitives::Address;
 use anyhow::{Context, Result, anyhow, bail};
