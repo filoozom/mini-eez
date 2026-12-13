@@ -1,0 +1,19 @@
+[package]
+name = "mini-stf"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[features]
+default = []
+# Key handling and signing helpers for tests / the node. Signing is deterministic
+# (FIPS 204 deterministic ML-DSA), so no RNG is needed.
+signing = []
+
+[dependencies]
+# U256: the same type alloy-primitives re-exports, without alloy's extra dependencies.
+ruint = { version = "1.17", default-features = false, features = ["alloc"] }
+# Keccak-256 (already pulled in by fips204, so no extra hash crate).
+sha3 = { version = "0.10", default-features = false }
+mini-trie = { path = "../trie" }
+fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-44"] }
