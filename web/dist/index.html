@@ -30,14 +30,14 @@
       </div>
     </div>
   </header>
-  <main id="content">
+  <main id="content" tabindex="-1">
     <section id="home">
       <div class="hero">
         <div class="wrap hero-grid">
           <div class="pitch">
             <div class="eyebrow"><span class="slashes"></span>Synchronous rollup</div>
             <h1>One swap,<br><em>two chains.</em></h1>
-            <p>MinEEZ is a Rust rollup. Swap tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
+            <p>MinEEZ runs a rollup in your browser. Trade test tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
             <div class="actions">
               <a class="button primary" href="#swap">Swap on Chiado</a>
               <a class="button light" href="#architecture">
@@ -82,19 +82,52 @@
           </div>
         </div>
         <div class="legend-bar"><span>Illustration with 100 test A. Live prices depend on the pool.</span><a class="text" href="#activity">See Chiado batches</a></div>
+        <section class="signatures" aria-labelledby="who-signs">
+          <h3 id="who-signs">Who signs the swap?</h3>
+          <div class="signers">
+            <div>
+              <span class="micro" id="auth-type"></span>
+              <h4 id="auth-title"></h4>
+              <p id="auth-description"></p>
+            </div>
+            <div>
+              <span class="micro">ECDSA</span>
+              <h4>Test attester</h4>
+              <p>A server checks the batch and signs a digest of the result. EEZ trusts this signer on Chiado. There is no zero-knowledge proof.</p>
+            </div>
+            <div>
+              <span class="micro">Ethereum · ECDSA</span>
+              <h4>Your wallet</h4>
+              <p>You approve one transaction to the gateway. It carries the whole batch and sends zero xDAI. You pay Chiado test gas.</p>
+            </div>
+          </div>
+        </section>
       </section>
       <div class="about">
         <section class="section wrap about-grid">
           <div>
-            <div class="eyebrow"><span class="slashes"></span>Under the hood</div>
-            <h2>What runs where?</h2>
+            <div class="eyebrow"><span class="slashes"></span>Testnet only</div>
+            <h2>Accounts &amp; limits</h2>
+            <p class="lead">Try the faucet and swap test A for B. These tokens have no redemption value. Wallet addresses and batch contents are public.</p>
           </div>
           <div class="questions">
-            <details open><summary>What does the rollup store?</summary><p>A small Rust program tracks token balances, supply and account nonces. A Merkle trie commits this data to a single state root. Each L2 user signs their transactions with ML-DSA-44.</p></details>
-            <details><summary>How can both chains share a result?</summary><p>The batch builder simulates the calls, then commits to their inputs and outputs. EEZ checks them as they execute. For a swap starting on L2, the rollup credits the amount actually returned by the pool.</p></details>
-            <details><summary>What happens if a call fails?</summary><p>The gateway posts and executes the batch in one transaction. If a call fails or the pool returns a different amount, the transaction can revert. Your balances stay put, but a mined transaction still costs gas. Refresh the quote before trying again.</p></details>
-            <details><summary>What does my browser do?</summary><p>WebAssembly runs the Rust rollup in this tab. It rebuilds balances from Chiado events, checks the state root against EEZ, builds the next batch and verifies its attestation. Your wallet sends one transaction to the gateway on Chiado.</p></details>
-            <details><summary>Who verifies the batch?</summary><p>An ECDSA attester runs the Rust transition on a witness containing the touched trie paths. EEZ checks its signature on L1. This test rollup trusts that signer. It does not use a production zero-knowledge proof.</p></details>
+            <details open><summary>Does my account follow my wallet?</summary>
+              <p><strong>L2 account.</strong> MinEEZ generates a random key for each connected wallet and stores it in this browser profile on this site. Reloading keeps it. The same wallet in another browser, profile or domain gets a different L2 address.</p>
+              <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
+              <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
+            </details>
+            <details><summary>How does ML-DSA work here?</summary>
+              <p>ML-DSA-44 is a post-quantum digital signature scheme. MinEEZ derives your L2 address from the public key. It looks like an Ethereum address, but the keys are independent.</p>
+              <p>For an L2 swap the browser signs the instructions, including the amount and pool minimum, for this rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
+              <p>Faucet deposits and L1 contract swaps use the gateway without an ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole is not post-quantum.</p>
+            </details>
+            <details><summary>What runs in this tab?</summary>
+              <p>A Rust program compiled to WebAssembly rebuilds the shared L2 balances from Chiado events. It checks the resulting state root against EEZ, builds the next batch and verifies the attester’s signature.</p>
+              <p>The website supplies Chiado data. Missing events or a different state root stop replay. New transactions also need the test attester online.</p>
+            </details>
+            <details><summary>What if the price changes?</summary>
+              <p>The gateway posts and executes the batch in one transaction. Each batch commits to the quoted result, so even a change within the 1% pool limit can cause a revert. Balances stay put on a revert, but you still pay gas. Refresh before trying again.</p>
+            </details>
           </div>
         </section>
       </div>
@@ -119,6 +152,7 @@
               <button id="account-id" class="hash-button" type="button" disabled>Loading account…</button>
               <button id="faucet" type="button" class="text" disabled>+ Add test A</button>
             </div>
+            <p class="account-note" id="account-note"></p>
             <div class="token-field">
               <div class="row"><label for="amount">You pay</label><div class="balance">Balance <span id="balance-a">—</span> <button class="max" type="button" disabled>Max</button></div></div>
               <div class="row"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" type="text" value="100" placeholder="0" maxlength="28" aria-describedby="validation" aria-label="Amount of token A"><div class="token"><span class="coin a">A</span> Token A</div></div>
@@ -131,8 +165,16 @@
             <div class="terms">
               <div class="row"><span>Pool fee (0.3%)</span><span id="fee">—</span></div>
               <div class="row"><span>Pool minimum (1% limit)</span><span id="min-out">—</span></div>
+              <details id="authorization">
+                <summary>What will I sign?</summary>
+                <p id="authorization-summary"></p>
+                <p id="allowances"></p>
+                <p id="wallet-call"></p>
+                <div class="mono" id="gateway-address"></div>
+              </details>
             </div>
             <p id="validation" role="alert"></p>
+            <p id="signing-notice" hidden>Clicking Swap signs the L2 order and sends it to the attester. Declining the wallet prompt stops your wallet from posting, but cannot revoke that L2 signature.</p>
             <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
           </form>
           <div id="progress" role="status" aria-live="polite"></div>
@@ -179,6 +221,8 @@
   <dialog id="fund">
     <div class="row"><h2>Add test A</h2><button class="close" aria-label="Close dialog">×</button></div>
     <p id="fund-description"></p>
+    <p class="account-note" id="fund-note"></p>
+    <p class="fund-cost">The faucet supplies test A. Your wallet signs one gateway deposit for 0 xDAI plus test gas. No ML-DSA signature is needed.</p>
     <form id="fund-form" novalidate>
       <label for="fund-amount">Amount of token A</label>
       <input id="fund-amount" type="text" inputmode="decimal" value="100" maxlength="28" autocomplete="off">

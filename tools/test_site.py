@@ -20,7 +20,7 @@ def rpc(method, params=None):
     return response["result"]
 
 
-def wallet_test(page, base):
+def wallet_test(page, base, capture):
     assert rpc("web3_clientVersion").lower().startswith("anvil")
     user = rpc("eth_accounts")[4]
     deployment = json.loads((Path(__file__).parent.parent / "contracts/deployments/web.json").read_text())
@@ -42,10 +42,13 @@ def wallet_test(page, base):
             tx["gas"] = "0x500000"
         return rpc(method, req["params"])
 
-    page.expose_function("anvilOnly", provider)
-    page.add_init_script("""window.walletEvents = {}
-        window.ethereum = {request:req=>window.anvilOnly(req),
-          on:(name,fn)=>window.walletEvents[name]=fn}""")
+    def install_wallet(tab):
+        tab.expose_function("anvilOnly", provider)
+        tab.add_init_script("""window.walletEvents = {}
+            window.ethereum = {request:req=>window.anvilOnly(req),
+              on:(name,fn)=>window.walletEvents[name]=fn}""")
+
+    install_wallet(page)
     # A hash-only navigation would keep the previous document without the injected provider.
     page.goto("about:blank")
     page.goto(base + "#chiado")
@@ -53,10 +56,15 @@ def wallet_test(page, base):
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     page.locator("#wallet").click()
     expect(page.locator("#faucet")).to_be_enabled()
+    accounts = {}
     for origin in ("user", "demo"):
         page.locator(f"[data-account={origin}]").click()
+        accounts[origin] = page.locator("#account-id").get_attribute("title")
         before = int(page.locator("#balance-a").get_attribute("title"))
         page.locator("#faucet").click()
+        expect(page.locator("#fund-description")).to_contain_text(accounts[origin])
+        expect(page.locator("#fund-note")).to_contain_text("cannot recover" if origin == "user" else "another browser")
+        expect(page.locator(".fund-cost")).to_contain_text("No ML-DSA")
         page.locator("#fund-amount").fill("250")
         page.locator("#fund-form button").click()
         if origin == "user":
@@ -81,6 +89,16 @@ def wallet_test(page, base):
             page.locator("#amount").fill(value)
             expect(page.locator("#submit-swap")).to_be_disabled()
         page.locator("#amount").fill("100")
+        page.locator("#authorization summary").click()
+        expect(page.locator("#wallet-call")).to_contain_text("postSwap" if origin == "user" else "postAndSwap")
+        expect(page.locator("#gateway-address")).to_have_text(deployment["gateway"])
+        expect(page.locator("#allowances")).to_contain_text("approves exactly 100 A")
+        expect(page.locator("#allowances")).to_contain_text(page.locator("#quote").get_attribute("title") + " B")
+        expect(page.locator("#allowances")).to_contain_text(page.locator("#min-out").get_attribute("title") + " B")
+        expect(page.locator("#signing-notice")).to_be_visible(visible=origin == "user")
+        if capture:
+            page.screenshot(path=str(capture / f"mineez-signed-{origin}.png"), full_page=True)
+        page.locator("#authorization summary").click()
         page.locator("#submit-swap").click()
         expect(page.locator("#progress")).to_contain_text("Swap settled")
         expect(page.locator("#backing")).to_have_text("Matched")
@@ -97,6 +115,19 @@ def wallet_test(page, base):
     page.locator("#wallet").click()
     expect(page.locator("#faucet")).to_be_enabled()
     expect(page.locator("#balance-a")).to_have_text("150")
+    expect(page.locator("#account-id")).to_have_attribute("title", accounts["user"])
+    # A new profile with the same Ethereum account should only share the L1 contract.
+    other = page.context.browser.new_page(viewport={"width": 390, "height": 844})
+    install_wallet(other)
+    other.goto(base + "#swap")
+    other.locator("#wallet").click()
+    expect(other.locator("#faucet")).to_be_enabled()
+    expect(other.locator("#account-id")).not_to_have_attribute("title", accounts["user"])
+    expect(other.locator("#balance-a")).to_have_text("0")
+    other.locator("[data-account=demo]").click()
+    expect(other.locator("#account-id")).to_have_attribute("title", accounts["demo"])
+    expect(other.locator("#balance-a")).to_have_text(str(before + 150))
+    other.close()
     assert len(sends) == 4
     page.evaluate("window.walletEvents.accountsChanged([])")
     expect(page.locator("#wallet")).to_have_text("Connect wallet")
@@ -105,7 +136,7 @@ def wallet_test(page, base):
     expect(page.locator("#faucet")).to_be_enabled()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
-    print("Four Anvil approvals. A reload restored the pending receipt without a duplicate post.")
+    print("PASS  Four Anvil approvals, pending receipt recovery, separate profile keys and a shared L1 contract")
 
 
 def exercise(page, base, capture):
@@ -120,9 +151,12 @@ def exercise(page, base, capture):
     assert page.title().startswith("MinEEZ")
     expect(page.locator("header .brand")).to_have_text("MinEEZ")
     expect(page.locator("nav .source")).to_have_attribute("href", "https://github.com/filoozom/mini-eez")
+    expect(page.locator("#auth-type")).to_have_text("ML-DSA-44")
+    expect(page.locator(".questions details[open]")).to_contain_text("cannot recover")
     snap("overview")
     page.locator(".pitch .light").click()
     page.locator("[data-route=demo]").click()
+    expect(page.locator("#auth-description")).to_contain_text("without an ML-DSA signature")
     expect(page.locator(".step")).to_have_count(4)
     for _ in range(3):
         page.locator("#step-advance").click()
@@ -150,6 +184,13 @@ def exercise(page, base, capture):
     expect(page.locator("#balance-a")).to_have_text("—")
     expect(page.locator("[data-network], #networks, #reset-session, #stale")).to_have_count(0)
     snap("swap")
+    expect(page.locator("#account-note")).to_contain_text("cannot recover")
+    page.locator("#amount").fill("10")
+    page.locator("#authorization summary").click()
+    expect(page.locator("#allowances")).to_contain_text("approves exactly 10 A")
+    expect(page.locator("#wallet-call")).to_contain_text("postSwap")
+    snap("signatures")
+    page.locator("#authorization summary").click()
     for value in ("100", "1000", "1000000", "0.00000000001"):
         page.locator("#amount").fill(value)
         assert page.locator("#quote").evaluate("""el => {
@@ -183,7 +224,7 @@ def main():
             page.on("request", lambda r: None if r.url.startswith((base, "blob:" + base)) else errors.append(r.url))
             exercise(page, base, args.capture)
             if args.anvil and width == 1440:
-                wallet_test(page, base)
+                wallet_test(page, base, args.capture)
             if not args.anvil:
                 page.goto(base + "#chiado")
                 expect(page.locator("#submit-swap")).to_have_text("Chiado is read-only", timeout=46000)

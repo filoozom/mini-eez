@@ -18,8 +18,8 @@ a,button,input,summary { outline-offset: 4px }
 :focus-visible { outline: 3px solid #6889ff }
 ::selection { background: #d9e8ff }
 [hidden] { display: none !important }
-.skip { position: fixed; top: -10rem; left: 1rem; padding: .8rem 1rem; background: white; z-index: 20 }
-.skip:focus { top: 1rem }
+.skip { position: fixed; top: 1rem; left: 1rem; padding: .8rem 1rem; background: white; z-index: 20 }
+.skip:not(:focus) { clip-path: inset(50%); pointer-events: none }
 svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
 .wrap { width: min(1170px, 87.5%); margin-inline: auto }
 .site-header { border-bottom: 1px solid var(--line); background: white; z-index: 3 }
@@ -101,6 +101,11 @@ h3 { font-size: 1.6rem; letter-spacing: -.04em }
 .call-box .mono { font-weight: 550; font-size: .94rem; overflow-wrap: anywhere }
 #step-result { color: var(--muted); margin-block: .4rem 1rem; font-variant-numeric: tabular-nums }
 .legend-bar { color: var(--lite); font-size: .92rem; margin-top: 1.1rem }
+.signatures { margin-top: clamp(2.5rem,4vw,3.8rem) }
+.signers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4%; margin-top: 1.5rem }
+.signers > div { padding-top: 1.2rem; border-top: 1px solid var(--line) }
+.signers h4 { font-size: 1.16rem; font-weight: 580; letter-spacing: -.025em; margin: .45rem 0 .25rem }
+.signers p { font-size: .99rem }
 .about { background: var(--bg); border-top: 1px solid var(--line) }
 .about-grid { display: grid; grid-template-columns: 40% 1fr; gap: 5%; align-items: start }
 .questions details { border-bottom: 1px solid var(--line); padding-block: 1.2rem }
@@ -125,6 +130,14 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 .panel .tabs { display:flex }
 .panel .tabs button { flex-basis: 50% }
 .account-row { margin: 1.2rem .25rem .95rem; font-size: .94rem }
+.account-note { margin: 0 0 1.15rem; padding: .68rem .9rem; font-size: .9rem; line-height: 1.48; border-radius: 9px; color: #374e76; background: #edf3ff }
+#fund-description { overflow-wrap: anywhere; font-family: var(--mono); font-size: .89rem; margin-bottom: 1rem }
+.fund-cost { font-size: .92rem }
+#signing-notice { font-size: .9rem; line-height: 1.5; margin: -.3rem .15rem 1rem; color: var(--muted) }
+#authorization { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem }
+#authorization summary { color: var(--blue); font-size: .95rem; letter-spacing: -.01em }
+#authorization p { margin-top: .5rem; font-size: .91rem; overflow-wrap: anywhere }
+#gateway-address { font-size: .8rem; margin-block: .4rem; overflow-wrap: anywhere }
 .hash-button { display: inline-flex; gap: .38rem; font-size: .9rem; color: var(--muted); align-items: center }
 .token-field { background: #f5f8fd; padding: 1.05rem 1.25rem 1.15rem; border: 1px solid #e6ecf5; border-radius: 14px; min-width: 0 }
 .token-field:focus-within { border-color: #7091fb; box-shadow: 0 0 0 2px #e6ecff }
@@ -146,8 +159,7 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 .terms .row { margin-top: .38rem; align-items: baseline }
 .terms .row span:first-child { color: var(--muted) }
 .terms .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
-#progress { margin-top: .6rem; font-size: .9rem; color: var(--muted) }
-#progress { margin-inline: .5rem; overflow-wrap: anywhere }
+#progress { margin: .6rem .5rem 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere }
 #validation:not(:empty), #fund-validation:not(:empty), #failure { color: #b13626; margin-block: 1rem; font-size: .94rem; overflow-wrap: anywhere }
 #failure { padding: 1.25rem; border: 1px solid #f3c59f; background: #fff7eb; border-radius: 14px }
 #failure p { margin-bottom: .5rem }
@@ -239,6 +251,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   .stats { padding-inline: 1rem }
 }
 @media (max-width: 750px) {
+  .signers { grid-template-columns: 1fr; gap: 1.15rem; margin-top: 1rem }
   .topbar { display: grid; grid-template-columns: auto 1fr; min-height: 0; row-gap: 0 }
   .tools { margin-left: auto; grid-area: 1 / 2 }
   .tools .small { min-height: 38px; padding: .55em .9em }

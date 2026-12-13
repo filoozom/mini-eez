@@ -89,6 +89,19 @@ function updateQuote() {
   $('#fee').textContent = n ? format(n * 3n / 1000n) + ' A' : '—'
   $('#min-out').textContent = calculated ? format(min) + ' B' : '—'
   $('#min-out').title = calculated ? format(min,18) : ''
+  const user = account === 'user'
+  show($('#signing-notice'),user && active() && !readOnly() && !pending())
+  $('#authorization-summary').textContent = user
+    ? 'Your browser signs the swap locally with ML-DSA-44. The test attester checks and signs the batch.'
+    : 'Your L1 contract uses its own balance. The test attester signs the batch. No ML-DSA signature is needed.'
+  $('#allowances').textContent = calculated
+    ? (user ? 'Your L2 proxy' : 'Your contract') + ' approves exactly ' + format(n,18) +
+      ' A for the pool and ' + format(calculated,18) + ' B for the vault. The pool minimum is ' +
+      format(min,18) + ' B. Your wallet grants no token allowances.'
+    : ''
+  $('#wallet-call').textContent = 'Your Ethereum wallet signs ' + (user ? 'postSwap' : 'postAndSwap') +
+    ' on the Chiado gateway for 0 xDAI plus gas. A changed quote can still cause a revert.'
+  $('#gateway-address').textContent = deployment.gateway
   $('#validation').textContent = issue
   $('#amount').setAttribute('aria-invalid', String(Boolean(issue)))
   $('#submit-swap').disabled = Boolean(busy || issue || !state || pending() || readOnly())
@@ -117,7 +130,7 @@ function trace() {
       ' in block ' + numbered(last.block) + '.'
     : deposit ? 'The faucet supplies test A to the vault. Your selected account receives the same amount on L2.'
     : account === 'user'
-      ? 'One ML-DSA-44 signature authorizes five calls on L1.'
+      ? 'Your browser signs five calls with ML-DSA-44. Your wallet posts the batch and pays Chiado gas.'
       : 'The L1 contract uses its own L2 balance. It consumes four prepared calls in a single transaction.'
   const steps = deposit ? [['mint','Mint A','','','','','The L1 faucet issues test tokens.'],
     ['vault','Deposit A','','','','','The vault holds the tokens as backing.'],
@@ -152,7 +165,9 @@ function trace() {
 
 function render() {
   press('[data-account]', 'account', account)
-  show($('#wallet-info'), !readOnly())
+  $('#account-note').textContent = account === 'user'
+    ? 'Your ML-DSA key stays in this browser for this site. Another browser gets a different L2 account. If you clear site data, your wallet cannot recover the key.'
+    : 'This contract has its own L2 balance. The same Ethereum wallet can use it in another browser without an ML-DSA signature.'
   show($('#wallet'), !readOnly())
   show($('#check-pending'), pending())
   $('#wallet').textContent = live.wallet ? 'Disconnect ' + short(live.wallet) : 'Connect wallet'
@@ -170,10 +185,10 @@ function render() {
     if (deployment.localTest) info.append(gateway)
     else info.append(external(gateway,'https://gnosis-chiado.blockscout.com/address/' + deployment.gateway),
       ' · ',external('Get test xDAI for gas','https://faucet.gnosischain.com/?chain=chiado'))
-    info.append(document.createElement('br'),'Your L2 key stays in this browser. Clearing site data removes access to that account. Your wallet controls the separate L1 contract account.')
+    show(info,true)
   }
   $('#session-description').textContent = readOnly()
-    ? 'Chiado is read-only here. You can check live prices, balances in the vault and settled batches.'
+    ? 'Read-only on Chiado. Explore live prices, vault balances and settled batches.'
     : (deployment.localTest ? 'Local Anvil · Disposable accounts only.' :
       'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
   for (const el of $$('[data-account], #amount, #wallet, #refresh, #refresh-activity'))
@@ -285,7 +300,8 @@ $('#trade').onsubmit = event => {
 }
 $('#faucet').onclick = () => {
   $('#fund-validation').textContent = ''
-  $('#fund-description').textContent = 'Deposit from the test faucet into ' + (account === 'user' ? 'your L2 account.' : 'the L1 contract’s L2 balance.')
+  $('#fund-description').textContent = (account === 'user' ? 'L2 account ' : 'L1 contract ') + state[account].address
+  $('#fund-note').textContent = $('#account-note').textContent
   $('#fund').showModal()
   $('#fund-amount').select()
 }
@@ -316,6 +332,11 @@ window.ethereum?.on?.('disconnect',invalidate)
 $('#wallet').onclick = () => perform(live.wallet ? 'disconnect' : 'connect')
 $('#refresh').onclick = $('#refresh-activity').onclick = () => perform('refresh')
 $('#check-pending').onclick = () => perform('resume')
+$('.skip').onclick = event => {
+  event.preventDefault()
+  $('#content').focus()
+  $('#content').scrollIntoView()
+}
 $('#retry').onclick = () => {
   if (!state) { worker?.terminate(); worker = null }
   perform('start')

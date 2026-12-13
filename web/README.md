@@ -23,8 +23,11 @@ are public. Use test tokens only.
 
 The L2 test key is a random ML-DSA-44 seed in local storage, scoped to this site,
 vault and wallet address. It stays in the browser. The service receives public batch
-data, a partial witness and the wallet address. Another device or cleared site data
-creates a different L2 account. The separate L1 contract account is determined by the
+data, a partial witness and the wallet address. Reloading the same site keeps the
+account. Another browser profile, domain, device or cleared site data gives you a
+different L2 account. There is no recovery through your Ethereum wallet. The key
+is accessible to scripts on this origin. Use only test tokens and a trusted build.
+The separate L1 contract account is determined by the
 wallet address and the gateway. It retains its balance across devices. The pool supports
 the A to B demo only. Test balances have no redemption value.
 
@@ -56,7 +59,24 @@ sequenceDiagram
     B->>B: Replay and compare the wallet receipt, root and balances
 ```
 
-For an **L2 account** the browser signs the five-call round trip with ML-DSA-44.
+For an **L2 account**, selecting **Swap A for B** signs the five-call round trip
+with [ML-DSA-44](https://csrc.nist.gov/pubs/fips/204/final) in the browser.
+The [signing hash](../crates/stf/src/crypto.rs) binds the chain, registry, vault,
+rollup, account nonce and operations. The 1,312-byte public key and 2,420-byte
+signature travel in the batch. The L2 address is the last 20 bytes of the
+Keccak-256 hash of that public key. An Ethereum wallet with the same displayed
+address would not control the ML-DSA key.
+
+The test attester verifies the signed instructions and execution, then signs
+the batch digest using ECDSA. The wallet receives a separate transaction calling
+[`MiniGateway.postSwap`](../contracts/src/MiniGateway.sol). The L2 proxy approves
+the exact token amounts. The wallet sends zero xDAI as value and pays test gas.
+The gateway can reject a changed result even within the pool's 1% minimum-output limit.
+**Declining the wallet prompt does not revoke the L2 signature.** The attester
+already received it, and the gateway allows another gas payer to post a still-valid
+batch. Check activity before retrying.
+
+Faucet deposits call `postAndDeposit` and need no user ML-DSA signature.
 For the **L1 contract** the gateway uses a per-wallet CREATE2 account. The account
 reads its L2 balance, burns A, exchanges the released A for B, deposits the result
 and reads its new balance. All four deferred L2 entries must settle in that transaction.

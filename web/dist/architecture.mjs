@@ -33,7 +33,13 @@ export function setupArchitecture() {
   function change(route) {
     origin = route
     press('[data-route]', 'route', origin)
-    $('#route-summary').textContent = route === 'user'
+    const user = route === 'user'
+    $('#auth-type').textContent = user ? 'ML-DSA-44' : 'Contract call'
+    $('#auth-title').textContent = user ? 'Your L2 account' : 'Your L1 contract'
+    $('#auth-description').textContent = user
+      ? 'Your browser signs the five operations and a one-time transaction number with a separate key. The rollup checks that signature.'
+      : 'The gateway selects the contract for your Ethereum address. The contract spends its own L2 balance without an ML-DSA signature.'
+    $('#route-summary').textContent = user
       ? 'One signed L2 transaction makes five calls on L1. The swap output comes straight back to the same L2 account.'
       : 'One L1 contract makes four calls to L2. It reads a balance, trades through the pool on Chiado and checks the new balance before it returns.'
     $('#route-flow').replaceChildren(...routes[route].map(([symbol, name], i) => {
