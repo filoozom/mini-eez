@@ -1,0 +1,10 @@
+[package]
+name = "mini-trie"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Binary Patricia Merkle trie with partial-trie witnesses for eez-mini state commitments"
+
+[dependencies]
+# Keccak-256; the same crate mini-stf uses, so the Zisk keccakf patch in guest/patches applies.
+sha3 = { version = "0.10", default-features = false }
