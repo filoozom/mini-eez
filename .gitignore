@@ -1,0 +1,27 @@
+target/
+.env
+.env.*
+!.env.example
+.ssh/
+*.pem
+*.key
+web/.openai/
+secrets/
+docker-compose.override.yaml
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+__pycache__/
+contracts/deployments/*.json
+!contracts/deployments/anvil-fork.json
+!contracts/deployments/chiado.json
+e2e/.work*/
+# Standalone experimental checkout, proving artifacts and machine logs
+zisk-spike/zisk-src/
+zisk-spike/pk/
+zisk-spike/prove/
+zisk-spike/*.log
+zisk-spike/evm-gas/out/
+zisk-spike/evm-gas/cache/
+zisk-spike/**/*.log
+zisk-spike/evm-gas/lib/
