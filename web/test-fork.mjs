@@ -1,7 +1,7 @@
 // Exercise the already deployed rollup in a disposable copy of finalized Chiado state.
 // The only allowed transport is a local Anvil fork. Its wallet has no private key here.
 import {readFileSync,lstatSync} from 'node:fs'
-import {randomBytes} from 'node:crypto'
+import {createHash,randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
 import deployment from './dist/deployment.mjs'
 import {runtime} from './dist/runtime.mjs'
@@ -11,16 +11,17 @@ import {client,handle} from './worker/chiado.mjs'
 
 const endpoint = 'http://127.0.0.1:18865'
 const nativeFetch = globalThis.fetch
-const rpc = client(endpoint)
+// A cold fork can spend a minute fetching historical storage for one local call.
+const rpc = client(endpoint,120000)
 const call = async (method,params=[]) => (await rpc([[method,params]]))[0]
 // Both a pending receipt and successful Anvil control methods can return JSON null.
 async function local(method,params) {
-  assert(method.startsWith('anvil_') || ['eth_getTransactionReceipt','eth_estimateGas'].includes(method))
+  assert(method.startsWith('anvil_') || ['eth_getTransactionReceipt','eth_estimateGas','eth_call'].includes(method))
   const res = await nativeFetch(endpoint,{method:'POST',redirect:'error',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method,params,id:42})})
   const response = await res.json()
   assert.ok(res.ok && response.id===42 && !response.error && 'result' in response,
-    method + ' ' + (response.error?.message || res.status))
+    method + ' ' + String(response.error?.message || res.status).slice(0,240))
   return response.result
 }
 const module = file => new WebAssembly.Module(readFileSync(new URL(file,import.meta.url)))
@@ -33,7 +34,16 @@ let sign
 
 // Keep signed batch requests in memory, and reject any non-loopback HTTP or redirects.
 globalThis.fetch = async (url,options) => {
-  if (String(url)===endpoint) return nativeFetch(endpoint,{...options,redirect:'error'})
+  if (String(url)===endpoint) {
+    const reply = await nativeFetch(endpoint,{...options,redirect:'error'})
+    if (reply.ok) {
+      const calls = JSON.parse(options.body)
+      for (const row of await reply.clone().json()) {
+        if (row.error) console.error('Anvil',calls[row.id]?.method,row.error.code,String(row.error.message).slice(0,240))
+      }
+    }
+    return reply
+  }
   assert.equal(new URL(url).origin,origin)
   return handle(new Request(url,options),d,rpc,sign)
 }
@@ -66,8 +76,8 @@ const run = runtime(module('dist/mini.wasm'))
 const posts = []
 const provider = {async request({method,params}) {
   if (['eth_requestAccounts','eth_accounts'].includes(method)) return [wallet]
-  if (method==='eth_getTransactionReceipt') return local(method,params)
-  assert(['eth_chainId','eth_call','eth_sendTransaction'].includes(method))
+  if (['eth_getTransactionReceipt','eth_call'].includes(method)) return local(method,params)
+  assert(['eth_chainId','eth_sendTransaction'].includes(method))
   if (method === 'eth_sendTransaction') {
     assert.ok([d.gateway,d.payments].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
     assert.equal(params[0].from,wallet)
@@ -80,20 +90,24 @@ const provider = {async request({method,params}) {
 }}
 await local('anvil_setBalance',[wallet,'0xde0b6b3a7640000'])
 await local('anvil_impersonateAccount',[wallet])
-// This fork is pinned to the original gateway deployment. Deploy the companion
-// contract normally into the fork, and use its actual init code hash.
-const artifact = JSON.parse(readFileSync(new URL('../contracts/out/MiniPayments.sol/MiniPayments.json',import.meta.url)))
-const create = await call('eth_sendTransaction',[{from:wallet,gas:'0x500000',
-  data:artifact.bytecode.object+d.gateway.slice(2).padStart(64,'0')}])
+// The fork starts before the first public batch so it can use a disposable signer.
+// Deploy the companion router through the same Chiado CREATE2 factory as tools/payments.py.
+const artifact = JSON.parse(readFileSync(new URL('../contracts/out/chiado/MiniPayments.sol/MiniPayments.json',import.meta.url)))
+const factory = '0x4e59b44847b379578588920cA78FbF26c0B4956C'
+const salt = await call('web3_sha3',['0x'+Buffer.from('MinEEZ / Chiado / rollup 5 / payments v1').toString('hex')])
+assert.equal(await call('eth_getCode',[d.payments,'latest']),'0x')
+const create = await call('eth_sendTransaction',[{from:wallet,to:factory,gas:'0x500000',
+  data:salt+artifact.bytecode.object.slice(2)+d.gateway.slice(2).padStart(64,'0')}])
 let creation
-for (let i=0; i<120 && !creation; i++) {
+for (let i=0; i<480 && !creation; i++) {
   creation = await local('eth_getTransactionReceipt',[create])
   if (!creation) await new Promise(resolve=>setTimeout(resolve,250))
 }
 assert.ok(creation,'Payments deployment receipt missing on fork')
 assert.equal(Number(creation.status),1)
-d.payments = creation.contractAddress
-d.accountInitCodeHash = await call('eth_call',[{to:d.payments,data:'0x5b3fb82f'},'latest'])
+const code = await call('eth_getCode',[d.payments,'latest'])
+assert.equal(createHash('sha256').update(Buffer.from(code.slice(2),'hex')).digest('hex'),d.paymentsCodeSha256)
+assert.equal(await call('eth_call',[{to:d.payments,data:'0x5b3fb82f'},'latest']),d.accountInitCodeHash)
 console.log('PASS  Fork payments',d.payments,d.accountInitCodeHash)
 const seed = random(32)
 const options = {origin,headers:{Origin:origin},provider,seed}

@@ -19,11 +19,11 @@ const reads = new Set(['eth_chainId','eth_blockNumber','eth_getBlockByNumber','e
   'eth_getTransactionByHash','eth_getTransactionReceipt','eth_getCode','eth_call'])
 class RateLimited extends Error {}
 
-export function client(endpoint) {
+export function client(endpoint, timeoutMs=18000) {
   return async calls => {
     const body = calls.map(([method,params],id) => ({jsonrpc:'2.0',id,method,params}))
     const request = {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(body), signal:AbortSignal.timeout(18000), redirect:'manual'}
+      body:JSON.stringify(body), signal:AbortSignal.timeout(timeoutMs), redirect:'manual'}
     let r
     for (let attempt=0; ; attempt++) {
       r = await fetch(endpoint,request)

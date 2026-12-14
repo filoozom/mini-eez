@@ -248,7 +248,9 @@ Run commands from the repository root. The read-only preview uses Node 22+ and t
 ```bash
 node web/dev.mjs                 # http://127.0.0.1:4188
 node web/test-browser.mjs        # exercise the distributed WASM with no sockets
+node web/test-rpc.mjs            # check read retries without a network
 node web/check-chiado.mjs        # read-only verification against the public RPC
+node web/check-payments.mjs      # verify the four finalized payments demo receipts
 python3 tools/test_compose.py    # isolated Docker test, local daemon and no operator key
 ```
 
@@ -259,7 +261,8 @@ plus the WASI target. The WASM build is independent of the offline Forge fixture
 rustup target add wasm32-wasip1
 web/build.sh
 WITH_WEB=1 tools/verify.sh       # includes the WASM rebuild, proof and replay tests
-e2e/web.sh --test                # six disposable Anvil transactions and independent replay
+e2e/web.sh --test                # nine disposable Anvil transactions and independent replay
+e2e/web.sh --compose             # also test the isolated signer with a real eight-call witness
 ```
 
 For interactive testing run `e2e/web.sh` without `--test`. This starts a private
@@ -272,15 +275,21 @@ select a local Chromium executable. Never import public Anvil keys into a funded
 
 ### Test sends against the deployed gateway
 
-The following test runs a fresh Anvil fork of finalized Chiado state. It exercises
-the deployed gateway with two deposits, two swaps and two L2 transfers. Use
-`--test-signer` to install a public test signer only in the isolated fork.
+The following test starts a fresh Anvil fork after gateway deployment and before
+the first public batch. It reproduces the payment router at its deployed address
+and checks its runtime hash. Ten wallet actions cover two deposits, two swaps,
+two transfers to a browser, two transfers to a wallet proxy, a return payment
+and an eight-call top-up. Use `--test-signer` to install a public test signer
+only in the isolated fork.
 The native follower needs a temporary manifest with that same test address. Leave
 the checked-in manifest unchanged. Stop the fork when the test finishes.
 
 ```bash
+(cd contracts && FOUNDRY_BYTECODE_HASH=none FOUNDRY_EVM_VERSION=osaka \
+  FOUNDRY_OUT=out/chiado FOUNDRY_CACHE_PATH=cache/chiado forge build src/MiniPayments.sol)
 anvil --silent --host 127.0.0.1 --port 18865 --chain-id 10200 --accounts 0 \
-  --fork-url https://rpc.chiadochain.net --fork-block-number 24440333 --no-storage-caching
+  --fork-url https://rpc.chiado.gnosis.gateway.fm --fork-block-number 24440333 \
+  --compute-units-per-second 110 --retries 5 --fork-retry-backoff 1500
 # In a second terminal
 node web/test-fork.mjs --test-signer
 out=$(mktemp -d)
@@ -305,7 +314,7 @@ metadata hashes that change the bytecode length.
 ## Service and keys
 
 - `web/dist/` contains the authored HTML, CSS and JavaScript. Keep these files when
-  rebuilding. `web/build.sh` replaces the two WASM binaries, example JSON and public
+  rebuilding. `web/build.sh` replaces the two WASM binaries and public
   configuration. `web/configure.mjs` allowlists fields from the deployment manifest.
 - The [self-hosted configuration](../docs/DOCKER_HANDOFF.md) uses nginx, an API and
   a fixed read-only RPC relay. The optional fourth service loads the dedicated test
