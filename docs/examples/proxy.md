@@ -4,6 +4,8 @@
 
 Your wallet proxy gains 1 A on MinEEZ. The token stays on L2. Your Chiado wallet controls it across browsers.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x1f955900c5019d62d79a0e564c47850c9a4194620097d88943fd1c9484e1489d) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x1f955900c5019d62d79a0e564c47850c9a4194620097d88943fd1c9484e1489d)
+
 ## Who can spend next?
 
 Every spend from the proxy requires a cross-chain call. Your Chiado wallet authorizes an L1 transaction, the payment router uses your proxy and EEZ carries the instruction to the L2 ledger. Your browser key cannot spend this balance.
@@ -45,6 +47,12 @@ Inside the function, `msg.sender` is the temporary account. `browser` is your lo
 ## What to look for in Explorer
 
 The same three L2 calls run as in the ML-DSA example. Check the last recipient. It should equal your wallet proxy address, and only that L2 balance should gain 1 A.
+
+## See how the next payment works
+
+In an earlier transaction the same Chiado wallet called the payment router to send 0.05 A from its proxy. EEZ applied one L2 transfer. The balance stayed on L2, and the wallet authorized the spend on L1.
+
+[Inspect a wallet proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748)
 
 ## Try a variation
 

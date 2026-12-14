@@ -148,7 +148,7 @@ export function networkSession(deployment, run, options={}) {
       if (receipt) {
         if (Number(receipt.status) !== 1) {
           remember(null)
-          throw new Error('The wallet transaction reverted. Refresh the quote before retrying.')
+          throw new Error('The wallet transaction reverted. Refresh MinEEZ and review the transaction again.')
         }
         progress('Checking the posted batch and vault inventory.',hash)
         const data = await refresh()
@@ -157,13 +157,13 @@ export function networkSession(deployment, run, options={}) {
           const batch = data.batches[index]
           if (batch.blockHash.toLowerCase() !== receipt.blockHash.toLowerCase() ||
               batch.wallet.toLowerCase() !== wallet.toLowerCase() || expected !== batch.settledRoot)
-            throw new Error('The wallet receipt and replay disagree. Inspect activity before continuing.')
+            throw new Error('The wallet receipt and replay disagree. Check the transaction in Explorer before continuing.')
           if (pending.kind==='builder' && batch.program?.toLowerCase()!==pending.program?.toLowerCase())
-            throw new Error('Check the program deployment in Activity before continuing.')
+            throw new Error('Check the program deployment in Explorer before continuing.')
           if (pending.kind==='solidity') {
             if (pending.program!==batch.program || pending.account!==batch.functionAccount ||
                 pending.planHash!==batch.planHash || pending.creationHash!==batch.creationHash || pending.runtimeHash!==batch.runtimeHash)
-              throw new Error('The deployment differs from your review. Check the transaction in Activity.')
+              throw new Error('The deployment differs from your review. Check the transaction in Explorer.')
             const code=await rpc('eth_getCode',[batch.program,receipt.blockNumber])
             if (await run({action:'codeHash',code})!==batch.runtimeHash)
               throw new Error('The deployed code differs from the compiled Solidity function.')

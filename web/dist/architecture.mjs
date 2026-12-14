@@ -1,6 +1,7 @@
 import {$, node, icon, press} from './ui.mjs'
-import {examples,liveExample} from './solidity.mjs'
-import {guides,shared} from './guides.mjs'
+import {examples} from './solidity.mjs'
+import {guides,shared,receipts,spending} from './guides.mjs'
+import deployment from './deployment.mjs'
 
 const stages=[
   ['approve','Post batch','Chiado · L1','Prepare the calls',
@@ -71,11 +72,14 @@ export function exampleMenu(){
 
 export function guidePage(name){
   const g=guides[name]
+  const receiptLink=(label,key)=>link(label,deployment.localTest?
+    'https://gnosis-chiado.blockscout.com/tx/'+receipts[key]:'#explorer/'+receipts[key])
   const top=node('div','guide-links')
   top.append(link('← Back to builder','#builder'),link('Load example →','#builder/'+name,'button primary small'))
   const hero=node('div','guide-heading')
   hero.append(node('div','eyebrow','Example '+(Object.keys(guides).indexOf(name)+1)+' of '+Object.keys(guides).length),
-    node('h1','',g.title),node('p','lead',g.result))
+    node('h1','',g.title),node('p','lead',g.result),
+    receiptLink('See this run on Chiado · No wallet needed →',name))
   const grid=node('div','guide-grid')
   const steps=node('article'), list=node('ol','guide-steps')
   for(const [layer,label,body] of g.steps){
@@ -84,7 +88,14 @@ export function guidePage(name){
     list.append(row)
   }
   steps.append(node('h2','','Follow the calls'),list,node('h2','','What to look for in Explorer'),node('p','',g.evidence))
-  if(name==='check') steps.append(link('See the recorded balance check →','#explorer/'+liveExample))
+  steps.append(receiptLink('Open the Chiado receipt →',name))
+  if(g.follow){
+    steps.append(node('h2','','See how the next payment works'))
+    for (const key of g.follow) {
+      const {label,detail}=spending[key]
+      steps.append(node('p','',detail),receiptLink(label+' →',key))
+    }
+  }
   steps.append(node('h2','','Try a variation'),node('p','',g.change),node('p','',g.caution))
   const code=node('aside')
   code.append(node('h2','','Who can spend next?'),node('p','',g.next),node('pre','guide-code',examples[name]),

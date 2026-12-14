@@ -4,6 +4,8 @@
 
 Your connected wallet receives 1 test B as an ERC-20 on Chiado. Neither of your two L2 accounts gains a token.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x44128232f4aa54f84dfcd1cfd6c3b18cb127e92a13af7f0832172e7ca573f052) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x44128232f4aa54f84dfcd1cfd6c3b18cb127e92a13af7f0832172e7ca573f052)
+
 ## Who can spend next?
 
 You can spend the withdrawn B on Chiado with your Ethereum wallet. It no longer needs an EEZ call to move on L1. To hold tokens on L2 under the same wallet’s control, use the proxy example.

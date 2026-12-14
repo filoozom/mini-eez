@@ -1,3 +1,28 @@
+import {liveExample} from './solidity.mjs'
+
+// Each link is a mined transaction. The follow-up examples compare the two
+// ways to spend without changing what the Solidity examples do.
+export const receipts={
+  send:'0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29',
+  proxy:'0x1f955900c5019d62d79a0e564c47850c9a4194620097d88943fd1c9484e1489d',
+  split:'0xce2e372f57648b4c50ce018fcff8c9d680ae4dc7108e8ce68d4a7924ab782598',
+  withdraw:'0x44128232f4aa54f84dfcd1cfd6c3b18cb127e92a13af7f0832172e7ca573f052',
+  check:liveExample,
+  native:'0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1',
+  pay:'0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748'
+}
+
+export const spending={
+  native:{
+    label:'Inspect an ML-DSA transfer',
+    detail:'After the send and split examples, the demo key signed a single transfer of its 2 A to the wallet proxy. The publisher paid L1 gas. The ML-DSA signature authorized the payment on L2.'
+  },
+  pay:{
+    label:'Inspect a wallet proxy payment',
+    detail:'In an earlier transaction the same Chiado wallet called the payment router to send 0.05 A from its proxy. EEZ applied one L2 transfer. The balance stayed on L2, and the wallet authorized the spend on L1.'
+  }
+}
+
 // The site and the individual Markdown guides share the exact same examples.
 export const guides={
   send:{
@@ -14,7 +39,7 @@ export const guides={
     evidence:'Look for three L2 calls in order. The bridge credits 1 A, the balance read returns 1 A and the ledger sends 1 A. L2 supply and the vault’s token balance both rise by one.',
     change:'To pay a different person, replace browser in the last line with the full checksummed L2 address they copied from their ML-DSA account. Confirm the recipient in the review. Their key will control the tokens.',
     caution:'Each browser profile, site and connected wallet gets its own random ML-DSA key. Clearing site data can make the balance inaccessible. Your Ethereum wallet cannot regenerate that key.',
-    compare:'proxy'
+    follow:['native'],compare:'proxy'
   },
   proxy:{
     title:'Keep it in my wallet proxy',
@@ -30,7 +55,7 @@ export const guides={
     evidence:'The same three L2 calls run as in the ML-DSA example. Check the last recipient. It should equal your wallet proxy address, and only that L2 balance should gain 1 A.',
     change:'Compare the final line with the ML-DSA example. Changing browser to walletProxy changes who can spend next. The amount, the deposit and the backing stay the same.',
     caution:'At the factory, msg.sender is the calling wallet. Inside executeCrossChain it is the single-use account. Use walletProxy for your wallet’s lasting L2 address. Sending to the raw wallet address would not give the proxy control.',
-    compare:'send'
+    follow:['pay'],compare:'send'
   },
   split:{
     title:'Split between both accounts',
@@ -47,7 +72,7 @@ export const guides={
     evidence:'Five L2 entries should be applied. Find the two balance reads returning 2 A and then 0 A. Compare the two different recipient addresses and their +1 A changes.',
     change:'For a 25 / 75 split, replace both occurrences of n / 2 with n / 4. The proxy gets everything left after the first payment.',
     caution:'All transfers come from the temporary account. Even if both destinations belong to you, their spending rules remain separate.',
-    compare:'send'
+    follow:['native','pay'],compare:'send'
   },
   withdraw:{
     title:'Withdraw to Chiado',
@@ -66,7 +91,7 @@ export const guides={
     compare:'proxy'
   },
   check:{
-    title:'Check both balances',
+    title:'Check available funds',
     summary:'Check for at least 1 A. Move nothing.',
     result:'The contract checks whether your two L2 accounts hold at least 1 A together. Neither account gives the other permission to spend.',
     next:'Nothing changes hands. Each account keeps its own spending rules. A successful deployment still costs test gas on Chiado, so you can also inspect the recorded example for free.',

@@ -1,8 +1,10 @@
-# Check both balances
+# Check available funds
 
 [Open in Builder](https://mineez.gcd.ovh/#builder/check) · [Compare examples](../BUILDER.md) · [L2 interfaces](../../contracts/src/interfaces/IMiniModules.sol)
 
 The contract checks whether your two L2 accounts hold at least 1 A together. Neither account gives the other permission to spend.
+
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c)
 
 ## Who can spend next?
 
@@ -41,8 +43,6 @@ Inside the function, `msg.sender` is the temporary account. `browser` is your lo
 ## What to look for in Explorer
 
 Look for one or two balance reads. The batch count advances, but the L2 state root, supply and balances stay the same. The recorded example read 0 A and then 1 A.
-
-[Inspect the recorded balance check](https://mineez.gcd.ovh/#explorer/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c)
 
 ## Try a variation
 

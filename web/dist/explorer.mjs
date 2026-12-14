@@ -2,7 +2,7 @@ import {$,format,numbered,node,short,show,copyButton} from './ui.mjs'
 import {transferOf} from './transfer.mjs'
 import {verifiedFunction} from './verification.mjs'
 import {fetchReceipt,methods} from './receipt.mjs'
-import {liveExample} from './solidity.mjs'
+import {guides,receipts,spending} from './guides.mjs'
 import deployment from './deployment.mjs'
 
 const same=(a,b)=>a && b && a.toLowerCase()===b.toLowerCase()
@@ -258,7 +258,7 @@ function indexPage(state,who,path){
   }
 }
 
-function balancePanel(b,state,who){
+function balancePanel(b,state,who,example){
   const panel=node('section','trace-panel changes')
   panel.append(node('h2','','What changed'))
   const rows=node('div','balance-list')
@@ -268,7 +268,7 @@ function balancePanel(b,state,who){
     label.append(node('strong','',name))
     if(account){
       const a=link(short(account),'#explorer/address/'+account,'mono text')
-      a.title='See activity for '+account
+      a.title='See all transactions for '+account
       a.setAttribute('aria-label',a.title)
       label.append(a)
     }
@@ -286,7 +286,7 @@ function balancePanel(b,state,who){
   panel.append(rows)
   const changed=b.preRoot!==b.settledRoot
   panel.append(node('p','root-effect',changed?'The L2 state root changed.':'The L2 state root stayed the same.'))
-  const why=b.post===liveExample?'The proxy held 0 A. Solidity checked the other account and found the required 1 A. Neither balance moved.':
+  const why=b.post===receipts.check?'The proxy held 0 A. Solidity checked the other account and found the required 1 A. Neither balance moved.':
     b.plan?.every(s=>s.op===2)?'Reading a balance uses a batch entry. It leaves balances and supply unchanged.':
     b.plan?.some(s=>s.op===4) && !b.supply.some(t=>t.before!==t.settled)?
     'Supply ended where it started. The ledger can still record a new zero balance.':
@@ -302,6 +302,11 @@ function balancePanel(b,state,who){
       note.append(node('strong','','Who can spend next?'))
       if(local) note.append(node('p','','The ML-DSA key can sign another transfer on L2. A publisher still posts the batch to Chiado.'))
       if(proxy) note.append(node('p','','A wallet proxy needs a new cross-chain call from its Chiado wallet for every spend.'))
+      for(const path of guides[example]?.follow || []){
+        const more=node('p')
+        more.append(link(spending[path].label+' →','#explorer/'+receipts[path]))
+        note.append(more)
+      }
       panel.append(note)
     }
   }
@@ -326,6 +331,10 @@ function l1Panel(b,state,receipt){
     row('Method',same(receipt.to,b.poster)?methods[receipt.method]||receipt.method:receipt.method)
     row('Gas used',numbered(receipt.gasUsed))
     row('Fee',format(BigInt(receipt.gasUsed)*BigInt(receipt.gasPrice),18)+' xDAI')
+    if(same(receipt.to,b.poster) && methods[receipt.method]==='postSwap' && b.entries.length===1 &&
+       b.entries[0].steps.length===1 && b.entries[0].steps[0].op==='Transfer'){
+      panel.append(node('p','panel-note','The gateway also uses postSwap to publish signed L2 transfers. This transaction moved tokens between MinEEZ accounts without exchanging them.'))
+    }
   }
   if(!state.localTest) panel.append(link('View on Blockscout ↗',blockscout+'tx/'+b.post))
   if(b.program) {
@@ -473,6 +482,8 @@ function detailPage(state,who,index,focus,run){
   const head=node('div','detail-title')
   const eyebrow=node('div','eyebrow','Batch '+(index+1))
   eyebrow.append(badge('Settled','good'))
+  const example=Object.keys(guides).find(key=>receipts[key]===b.post)
+  if(example) eyebrow.append(link('Read guide →','#guide/'+example))
   const lead=node('p','lead')
   const network=state.localTest?'local L1':'Chiado'
   const n=b.entries.length
@@ -493,7 +504,7 @@ function detailPage(state,who,index,focus,run){
   header.append(heading,status)
   const body=node('div')
   const side=node('aside','trace-side')
-  const balances=balancePanel(b,state,who)
+  const balances=balancePanel(b,state,who,example)
   const technical=node('div','trace-panel deeper')
   const summary=node('div','batch-count')
   summary.append(node('span','','Batch count'),node('b','mono',index+' → '+(index+1)),
@@ -574,6 +585,9 @@ export function explorer(state,path,run){
 export function loadingExplorer(){
   show($('#explorer-index'),true)
   show($('#batch-detail'),false)
+  $('#explorer-nav').className='eyebrow'
+  $('#explorer-nav').replaceChildren(node('span','slashes'),'L1 and L2')
+  $('#explorer-index .index-note')?.remove()
   $('#download').disabled=true
   $('#download').onclick=null
   $('#activity-intro').textContent='Reading gateway events and replaying L2 batches…'

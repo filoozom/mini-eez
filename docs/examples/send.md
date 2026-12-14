@@ -4,6 +4,8 @@
 
 Your browser account gains 1 A on MinEEZ. The matching token stays locked in the vault on Chiado.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29)
+
 ## Who can spend next?
 
 The recipient can sign a transfer entirely on L2 with their ML-DSA key. They do not have to call a Chiado contract or authorize the transfer with an Ethereum wallet. Someone still has to publish the batch on Chiado for settlement.
@@ -45,6 +47,12 @@ Inside the function, `msg.sender` is the temporary account. `browser` is your lo
 ## What to look for in Explorer
 
 Look for three L2 calls in order. The bridge credits 1 A, the balance read returns 1 A and the ledger sends 1 A. L2 supply and the vault’s token balance both rise by one.
+
+## See how the next payment works
+
+After the send and split examples, the demo key signed a single transfer of its 2 A to the wallet proxy. The publisher paid L1 gas. The ML-DSA signature authorized the payment on L2.
+
+[Inspect an ML-DSA transfer](https://mineez.gcd.ovh/#explorer/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1)
 
 ## Try a variation
 

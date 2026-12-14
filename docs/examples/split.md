@@ -4,6 +4,8 @@
 
 Your ML-DSA account and wallet proxy each gain 1 A. The Chiado vault holds both tokens. One transaction creates both credits.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xce2e372f57648b4c50ce018fcff8c9d680ae4dc7108e8ce68d4a7924ab782598) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xce2e372f57648b4c50ce018fcff8c9d680ae4dc7108e8ce68d4a7924ab782598)
+
 ## Who can spend next?
 
 The browser key can sign the next L2 transfer of its half. The proxy’s half requires a new Chiado transaction through EEZ. Neither key can spend the other account’s funds.
@@ -51,6 +53,16 @@ Inside the function, `msg.sender` is the temporary account. `browser` is your lo
 ## What to look for in Explorer
 
 Five L2 entries should be applied. Find the two balance reads returning 2 A and then 0 A. Compare the two different recipient addresses and their +1 A changes.
+
+## See how the next payment works
+
+After the send and split examples, the demo key signed a single transfer of its 2 A to the wallet proxy. The publisher paid L1 gas. The ML-DSA signature authorized the payment on L2.
+
+[Inspect an ML-DSA transfer](https://mineez.gcd.ovh/#explorer/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1)
+
+In an earlier transaction the same Chiado wallet called the payment router to send 0.05 A from its proxy. EEZ applied one L2 transfer. The balance stayed on L2, and the wallet authorized the spend on L1.
+
+[Inspect a wallet proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748)
 
 ## Try a variation
 

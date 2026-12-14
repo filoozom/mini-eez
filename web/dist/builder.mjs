@@ -1,8 +1,8 @@
 import {$, $$, format, show, node, numbered, notify} from './ui.mjs'
 import deployment from './deployment.mjs'
-import {template, placeholder, bodyOf, functionSource, examples, compileFunction, ledger, bridge, liveExample} from './solidity.mjs'
+import {template, placeholder, bodyOf, functionSource, examples, compileFunction, ledger, bridge} from './solidity.mjs'
 import {verifySource} from './verification.mjs'
-import {guides} from './guides.mjs'
+import {guides,receipts} from './guides.mjs'
 
 const snippets=[
   ['l1.mint', 'Get test tokens on Chiado.', 'l1.mint(A, ONE);'],
@@ -166,8 +166,12 @@ function reviewContent(review,state) {
   const calls=$('#review-calls')
   calls.replaceChildren()
   const count=review.steps.filter(s=>s.op!==0).length
-  $('#review-count').textContent='One Chiado transaction deploys your function, posts one batch to EEZ and runs '+
-    count+' synchronous L2 call'+(count===1?'':'s')+'. If a check fails, everything reverts.'
+  const reason=review.compiled.text===examples.check?(count===1?
+    ' The proxy already holds at least 1 A, so the second read is skipped.':
+    ' The proxy has less than 1 A, so Solidity checks whether the ML-DSA account covers the difference.'):''
+  $('#review-count').textContent='One '+(deployment.localTest?'local test':'Chiado')+
+    ' transaction deploys your function, posts one batch to EEZ and runs '+
+    count+' synchronous L2 call'+(count===1?'':'s')+'.'+reason+' If a check fails, everything reverts.'
   const owner=a=>!a?'this run’s account':a.toLowerCase()===state.user.address.toLowerCase()?'your browser account':
     a.toLowerCase()===state.proxy.address.toLowerCase()?'your wallet proxy':'this L2 address'
   for (const [index,step] of review.steps.entries()){
@@ -220,7 +224,16 @@ export function setupBuilder(live,perform) {
   const code=$('#function-code'), check=$('#check-code'), button=$('#review-function'), dialog=$('#function-review')
   const message=$('#code-message'), receipt=$('#function-receipt'), demo=$('#function-demo')
   const defaultTip=$('#code-tip').textContent
-  let page,state,busy,review,compiling=false
+  let page,state,busy,review,example,compiling=false
+  function exampleReceipt(){
+    const recorded=state?.batches.find(b=>b.functionAccount && b.post===receipts[example || 'send'])
+    const batch=recorded || (!example && state?.batches.findLast(b=>b.functionAccount))
+    show(demo,Boolean(batch))
+    if(batch){
+      demo.href='#explorer/'+batch.post
+      demo.textContent=example?'See this example in Explorer →':recorded?'See a 1 A transfer in Explorer →':'Inspect a run in Explorer →'
+    }
+  }
   const report=(text,error=false)=>{
     message.textContent=text
     message.className=error?'error':'good'
@@ -231,14 +244,19 @@ export function setupBuilder(live,perform) {
     if (dialog.open) dialog.close()
     review=null
     report('')
-    if(!keepStatus && !busy && !live.pending) $('#progress').textContent=''
-    const example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
+    if(!keepStatus && !busy && !live.pending){
+      $('#progress').textContent=''
+      show(receipt,false)
+    }
+    example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
+    exampleReceipt()
     $('#code-tip').textContent=guides[example]?.result || (code.value?'Up to eight calls. Send or withdraw everything you mint.':defaultTip)
     show($('#active-guide'),Boolean(example))
     if (example) $('#active-guide').href='#guide/'+example
     for(const el of $$('[data-example]')) el.setAttribute('aria-pressed',String(example===el.dataset.example))
   }
   const replace=editor(code,change)
+  if(deployment.localTest) $('#deploy-function').textContent='Deploy & run on Anvil'
   interfaces()
   function display(){
     if (page!=='builder') return
@@ -248,12 +266,7 @@ export function setupBuilder(live,perform) {
     check.textContent=compiling?'Compiling…':'Check code'
     button.disabled=locked || busy || !state || state.readOnly || Boolean(live.wallet && live.keyProblem())
     button.textContent=state?.readOnly?'Read-only site':!live.wallet?'Connect & review':'Review transaction'
-    const batch=state?.batches.find(b=>b.post===liveExample && b.functionAccount)??state?.batches.findLast(b=>b.functionAccount)
-    show(demo,Boolean(batch))
-    if (batch) {
-      demo.href='#explorer/'+batch.post
-      demo.textContent=batch.post===liveExample?'See Check funds in Explorer →':'Inspect a run in Explorer →'
-    }
+    exampleReceipt()
   }
   async function compile(forReview){
     if(compiling || live.pending) return
@@ -317,10 +330,21 @@ export function setupBuilder(live,perform) {
     head.append(node('h2','','Function executed'),txLink(batch))
     const reads=batch.entries.flatMap(e=>e.steps.filter(s=>s.call?.method?.startsWith('balanceOf('))
       .map(s=>format(s.call.result,18)+' '+(s.call.args[0]===deployment.tokenA.toLowerCase()?'A':'B')))
-    const detail='Chiado block '+numbered(batch.block)+' · Batch '+(data.index+1)+' · '+batch.entries.length+' L2 call'+(batch.entries.length===1?'':'s')+
+    const detail=(deployment.localTest?'Local block ':'Chiado block ')+numbered(batch.block)+' · Batch '+(data.index+1)+' · '+batch.entries.length+' L2 call'+(batch.entries.length===1?'':'s')+
       (reads.length?' · Balance reads returned '+reads.join(' → '):'')
     const effect=batch.preRoot===batch.settledRoot?'The L2 state root stayed the same.':'The L2 state root changed.'
     receipt.replaceChildren(head,node('p','',detail),node('p','','Your wallet posted one batch to EEZ and ran the function in the same transaction. '+effect))
+    if(data.receipt.submittedSource===examples.check) receipt.append(node('p','',reads.length===1?
+      'The proxy met the 1 A minimum on its own. Solidity skipped the second read.':
+      'The proxy had less than 1 A. The second read confirmed the ML-DSA balance covered the difference.'))
+    for (const row of batch.balances.filter(r=>r.before!==r.settled)){
+      const owner=row.address===data.user.address.toLowerCase()?'Your ML-DSA account':
+        row.address===data.proxy.address.toLowerCase()?'Your wallet proxy':row.address
+      const token=row.token===deployment.tokenA.toLowerCase()?' A':' B'
+      receipt.append(node('p','',owner+' on L2 · '+format(row.before,18)+token+' → '+format(row.settled,18)+token))
+    }
+    for (const step of batch.plan.filter(s=>s.op===4))
+      receipt.append(node('p','','Your Chiado wallet received '+format(step.amount,18)+' '+step.token+' on L1.'))
     const links=node('div','receipt-links')
     const verify=node('span'), account=node('span')
     const checkedSource=async()=>{

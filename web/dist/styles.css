@@ -410,6 +410,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 .guide-heading { margin:2.5rem 0 2rem; padding-bottom:1.6rem; border-bottom:1px solid var(--line) }
 .guide-heading h1 { font-size:clamp(2.1rem,4vw,3.2rem); margin:.7rem 0 }
 .guide-heading .lead { max-width:790px; margin:0 }
+.guide-heading>a,.guide-grid article>a { display:inline-block; margin:.64rem 0 1rem; font-size:.96rem }
 .guide-grid { display:grid; grid-template-columns:1fr 1fr; gap:clamp(2rem,5vw,5rem) }
 .guide-grid>* { min-width:0 }
 #guide h2 { font-size:1.48rem; margin:1.85rem 0 .75rem }
@@ -490,6 +491,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 .detail-nav a:not(:first-child) { font-weight:490; color:var(--muted) }
 .detail-title { margin:1.3rem 0 1.7rem }
 .detail-title .eyebrow { gap:.8rem }
+.detail-title .eyebrow a { font:560 .9rem Geist,sans-serif; text-transform:none; letter-spacing:0 }
 .detail-title .tag { text-transform:none; font-size:.79rem; letter-spacing:0 }
 .detail-title h1 { overflow-wrap:anywhere }
 .trace-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr); align-items:start; gap:1.4rem }

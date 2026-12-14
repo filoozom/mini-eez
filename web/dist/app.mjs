@@ -9,7 +9,7 @@ import deployment from './deployment.mjs'
 const live=networkSession(deployment,run)
 const keyProblem=()=>live.wallet && live.keyProblem()
 const textError=e=>e.code===4001?'Wallet request declined.':(e.message || 'Please try again.').slice(0,240)
-let page,state,target,busy=false
+let page,state,busy=false
 // The worker replays Chiado events, builds the L2 batch and verifies the attestation.
 let worker, sequence = 0
 const waiting = new Map()
@@ -91,9 +91,14 @@ function render(){
   builder.render({state,page,busy})
 }
 
-function navigate(){
+function routeParts(){
   let parts=location.hash.slice(1).split('/')
   if(parts[0]==='chiado') parts=parts.slice(1)
+  return parts
+}
+
+function navigate(){
+  const parts=routeParts()
   let [route,id]=parts
   // Retain links to receipts from older clients. There is only one action screen.
   if(route==='activity') route='explorer'
@@ -119,10 +124,9 @@ function navigate(){
     history.replaceState(null,'','#builder')
   }
   if(page==='explorer') {
-    target=parts.slice(1)
-    if(state) explorer(state,target,run)
+    if(state) explorer(state,parts.slice(1),run)
     else loadingExplorer()
-  }
+  } else $('#batch-detail').replaceChildren()
   if(page==='architecture') $('#architecture').scrollIntoView()
   else if(route!=='content') window.scrollTo(0,0)
   if(!state && !busy && (page==='builder' || page==='explorer')) perform('start')
@@ -161,7 +165,7 @@ async function perform(action,n,review){
     } else if(live.pending) progress('Check the pending receipt before posting again. This will not send another transaction.',live.pending)
     else progress('')
     $('#network').dataset.state='ready'
-    if(page==='explorer') explorer(state,target,run)
+    if(page==='explorer') explorer(state,routeParts().slice(1),run)
   } catch(error) {
     $('#network').dataset.state=state?'ready':'failed'
     if(!state || page==='explorer'){
