@@ -1,6 +1,6 @@
 # MinEEZ website
 
-[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Swap](http://127.0.0.1:8080/#swap) · [Transfer](http://127.0.0.1:8080/#transfer) · [Live activity](http://127.0.0.1:8080/#chiado/activity)
+[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Swap](http://127.0.0.1:8080/#swap) · [Transfer](http://127.0.0.1:8080/#transfer) · [Multicall](http://127.0.0.1:8080/#multicall) · [Live activity](http://127.0.0.1:8080/#activity)
 
 Start the [Docker stack](../docs/DOCKER_HANDOFF.md) from the repository root to use
 the links above. The [homepage](../docs/website.png) and [Chiado preview](../docs/chiado.png)
@@ -113,6 +113,12 @@ rollup ID, call hash and queue index of every EEZ `ExecutionConsumed` event,
 including the reads. The browser also checks the replayed root against EEZ.
 
 ## Finalized Chiado example
+
+Open [Multicall](http://127.0.0.1:8080/#multicall) to see the [balance changes](../docs/multicall.png).
+The table uses the verified history. **Inspect all eight calls** opens
+[this transaction](http://127.0.0.1:8080/#activity/0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e)
+in Activity. Expand a call to see its input, result, root and EEZ log index.
+Viewing the transaction works on the keyless stack without connecting a wallet.
 
 These are real transactions on rollup 5. Two fresh browser keys and the deployment
 wallet used one newly deposited test A. The six batches through block 24,457,533

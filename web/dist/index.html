@@ -45,6 +45,7 @@
                 Transfer tokens
               </a>
             </div>
+            <a class="text example-link has-payments" hidden href="#multicall">Explore eight L2 calls in one Chiado transaction →</a>
           </div>
           <div class="blueprint" role="img" aria-label="MinEEZ is the upper layer. EEZ verifies its batches and routes calls to the vault and pool on Gnosis Chiado below.">
             <img class="stack" src="layers.svg" width="650" height="520" alt="">
@@ -116,22 +117,23 @@
               <p>Connect and compare <strong>Your L2 address</strong> with the address you saved. <strong>Check key</strong> tests whether the key for the displayed address can still sign locally. It costs no gas.</p>
               <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Open <a class="text" href="#transfer">Transfer</a> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
               <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
-              <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
+              <p><strong>L1 swap contract.</strong> The L1 contract tab under Swap uses its own balance. It follows your Ethereum address across browsers and can only be used for the swap demo.</p>
               <p class="has-payments" hidden><strong>Chiado wallet proxy.</strong> In Transfer, choose My Chiado wallet to credit a separate L2 address controlled by your wallet. It stays the same across browsers. Choose Wallet proxy as the sender to send those tokens back.</p>
             </details>
             <details class="has-payments" hidden><summary>Where do wallet transfers settle?</summary>
               <p>The tokens stay on MinEEZ. The wallet’s proxy has its own L2 balance, so you won’t see an ERC-20 deposit in your Chiado wallet. Review shows the controlling wallet and the actual L2 destination.</p>
-              <p>The first transfer to a proxy is an ordinary L2 credit. On the first spend, the router creates the account on Chiado. Only the controlling wallet can instruct it to call the L2 ledger through EEZ. The swap contract has a different address and balance.</p>
+              <p>Use your usual Chiado wallet. EEZ sees the contract calling the ledger, so MinEEZ gives each wallet a separate proxy address. A normal L2 transfer can credit it immediately. On its first spend, the router creates that proxy on Chiado. Only its owner can spend through it.</p>
               <p>In <a class="text" href="#multicall">Multicall</a>, set a target balance for two recipients. Your wallet proxy reads three L2 balances, pays both shortfalls and checks all three balances again. The contract reverts the entire transaction if either recipient misses the target or your total exceeds the approved amount.</p>
               <p>The browser prepares the eight calls and their results in advance. EEZ verifies the attestation, matches each call and returns its prepared result synchronously. Inspect the eight <code>ExecutionConsumed</code> events in Activity.</p>
             </details>
             <details><summary>How does ML-DSA work here?</summary>
               <p>ML-DSA-44 is a post-quantum digital signature scheme. MinEEZ derives your L2 address from the public key. It looks like an Ethereum address, but the keys are independent.</p>
               <p>For a transfer from your browser account, the browser signs the token, amount and recipient. For a swap, it signs five calls including the pool minimum. Each signature covers the rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
-              <p>Faucet deposits and L1 contract swaps use the gateway without an ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole is not post-quantum.</p>
+              <p>Faucet deposits, L1 contract swaps and wallet proxy payments need no ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole still depends on classical signatures.</p>
             </details>
             <details><summary>What runs in this tab?</summary>
               <p>A Rust program compiled to WebAssembly rebuilds the shared L2 balances from Chiado events. It checks the resulting state root against EEZ, builds the next batch and verifies the attester’s signature.</p>
+              <p>The wallet posts the batch in transaction calldata. This deployment uses no blobs. The gateway also emits the posted data so another browser can replay the same history.</p>
               <p>The website supplies Chiado data. Missing events or a different state root stop replay. New transactions also need the test attester online.</p>
             </details>
             <details><summary>What if the price changes?</summary>
@@ -264,6 +266,20 @@
           <p id="trace-description"></p>
           <ol id="trace" class="timeline"></ol>
           <div id="last-result"></div>
+          <section id="example" aria-labelledby="example-title" hidden>
+            <div class="row">
+              <h3 id="example-title">Chiado example</h3>
+              <span class="tag good">Settled</span>
+            </div>
+            <table aria-label="L2 balances from the example transaction">
+              <thead><tr><th scope="col">Account</th><th scope="col">Before</th><th scope="col">Change</th><th scope="col">After</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div class="row">
+              <a class="text" id="example-inspect">Inspect all eight calls</a>
+              <a class="text" id="example-block" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+          </section>
           <div id="receive-tip" hidden>
             <h3>Receiving in another browser?</h3>
             <p>Connect there and choose <strong>Copy address</strong> under <strong>Your L2 address</strong>. Each browser profile gets its own key, even with the same Ethereum wallet. Refresh after the transfer to see the new balance.</p>
@@ -301,7 +317,7 @@
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>Min<span>EEZ</span></b></a>
       <span>Experimental rollup · Test tokens only</span>
-      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#transfer">Transfer</a><a href="#activity">Activity</a>
+      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#transfer">Transfer</a><a class="has-payments" hidden href="#multicall">Multicall</a><a href="#activity">Activity</a>
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>

@@ -63,7 +63,7 @@ async function navigate() {
     if (!parts[0]) parts[0] = 'swap'
   }
   const [route, number] = parts
-  selectedBatch = Number(number)
+  selectedBatch = /^0x[0-9a-f]{64}$/i.test(number) ? number.toLowerCase() : Number(number)
   const previous = page
   page = Object.hasOwn(pages,route) || route === 'architecture' ? route : 'overview'
   if (previous !== page) {
@@ -130,6 +130,35 @@ function preview() {
   trace()
 }
 
+// Only the transaction identifier is a bookmark. All amounts and call results
+// come from the browser's verified replay, even on a read-only installation.
+const chiadoExample = '0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e'
+function example(enabled) {
+  const section = $('#example')
+  const batch = enabled && state && !state.localTest &&
+    state.batches.find(b=>b.post===chiadoExample && b.poster===deployment.payments.toLowerCase())
+  const transfer = batch && transferOf(batch,state)
+  show(section,transfer?.pair)
+  if (!transfer?.pair) return
+  const values = transfer.balances
+  const row = (label,before,change,after) => {
+    const tr = node('tr')
+    const account = node('th','',label)
+    account.scope = 'row'
+    tr.append(account,node('td','',before),node('td',change.startsWith('+') ? 'good' : '',change),node('td','',after))
+    return tr
+  }
+  $('#example tbody').replaceChildren(
+    row('Wallet proxy',values[0],'−'+transfer.amount,values[7]),
+    row('Recipient 1',values[1],'+'+values[3],values[5]),
+    row('Recipient 2',values[2],'+'+values[4],values[6]))
+  $('#example-inspect').href = '#activity/'+batch.post
+  const link = $('#example-block')
+  link.textContent = 'Block '+numbered(batch.block)+' ↗'
+  link.href = 'https://gnosis-chiado.blockscout.com/tx/'+batch.post
+  link.title = 'View the transaction on Chiado Blockscout'
+}
+
 function trace() {
   const running = operation || pending()
   const action = operation || live.pendingAction?.action || last?.action
@@ -138,6 +167,7 @@ function trace() {
   const pay = action === 'pay' || (!action && page === 'transfer' && source === 'proxy')
   const transfer = pay || pair || action === 'transfer' || (!action && page === 'transfer')
   const settled = last && !running
+  example(page==='multicall' && !settled && !running)
   $('#trace-title').textContent = pair ? (settled ? 'Multicall receipt' : 'Eight calls from L1') :
     transfer ? (settled ? 'Transfer receipt' : 'Transfer path') :
     settled ? (deposit ? 'Deposit receipt' : 'Swap receipt') : deposit ? 'Deposit path' : 'Transaction path'
@@ -206,7 +236,7 @@ function trace() {
     receipt.append(onchain)
   }
   const link = node('a','text','Inspect batch ' + last.batch)
-  link.href = '#activity/' + last.batch
+  link.href = '#activity/' + last.receipt.hash
   receipt.append(link)
 }
 
@@ -269,10 +299,14 @@ function render() {
       return link
     }
     info.append('Rollup ' + deployment.rollupId + ' · ')
-    const gateway = 'Gateway ' + short(deployment.gateway)
-    if (deployment.localTest) info.append(gateway)
-    else info.append(external(gateway,'https://gnosis-chiado.blockscout.com/address/' + deployment.gateway),
-      ' · ',external('Get test xDAI for gas','https://faucet.gnosischain.com/?chain=chiado'))
+    const contract = (label,address) => {
+      const caption = label+' '+short(address)
+      info.append(deployment.localTest ? caption : external(caption,'https://gnosis-chiado.blockscout.com/address/'+address),' · ')
+    }
+    contract('Gateway',deployment.gateway)
+    if (payments) contract('Payment router',deployment.payments)
+    if (deployment.localTest) info.append('Local test')
+    else info.append(external('Get test xDAI for gas','https://faucet.gnosischain.com/?chain=chiado'))
     show(info,true)
   }
   $('#session-description').textContent = readOnly()

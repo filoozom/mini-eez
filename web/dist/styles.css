@@ -65,6 +65,7 @@ h1,h2,h3 { font-weight: 610; line-height: 1.1; letter-spacing: -.053em; text-wra
 em { color: var(--blue); font-style: normal }
 .pitch p,.lead { text-wrap: pretty; color: var(--muted); font-size: clamp(1.09rem,1.42vw,1.24rem); max-width: 450px; line-height: 1.56; letter-spacing: -.016em }
 .pitch .actions { margin-top: 2rem }
+.pitch .example-link { display: inline-block; margin-top: 1.15rem; font-size: .96rem; text-wrap: pretty }
 .blueprint { position: relative; width: 102%; margin-left: 1%; pointer-events: none }
 .stack { width: 100%; height: auto; display: block }
 .callout { position: absolute; left: 78.9%; font-size: clamp(.86rem,1.18vw,1.06rem); line-height: 1.31; display: grid; gap: .16em; width: max-content; letter-spacing: -.024em }
@@ -259,9 +260,17 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 #send-tip,#send-review p { font-size: .93rem; line-height: 1.5; color: var(--muted) }
 #send-error:not(:empty) { color: #b13626; margin-top: .75rem; font-size: .94rem }
 #review-transfer { margin-top: 1.2rem }
-#receive-tip,#multi-tip { padding-top: 1.25rem; margin-top: 1.5rem; border-top: 1px solid var(--line) }
-#receive-tip h3,#multi-tip h3 { font-size: 1.08rem; letter-spacing: -.025em }
+#receive-tip,#multi-tip,#example { padding-top: 1.25rem; margin-top: 1.5rem; border-top: 1px solid var(--line) }
+#receive-tip h3,#multi-tip h3,#example h3 { font-size: 1.08rem; letter-spacing: -.025em }
 #receive-tip p,#multi-tip p { font-size: .94rem; margin: .55rem 0 0 }
+#example .row { flex-wrap: wrap; gap: .45rem; font-size: .91rem }
+#example table { width: 100%; margin: .65rem 0; border-collapse: collapse; font-size: .93rem; font-variant-numeric: tabular-nums }
+#example :is(th,td) { text-align: right; padding: .3rem 0 }
+#example th { font-weight: 500 }
+#example thead { color: var(--muted); font-size: .86rem }
+#example tr > :first-child { text-align: left }
+#example td:last-child { font-weight: 600 }
+#example tbody tr { border-top: 1px solid var(--line) }
 #send-total { font-size: 2rem; font-weight: 620; letter-spacing: -.05em; margin: .8rem 0; overflow-wrap: anywhere }
 #send-review dl { border-block: 1px solid var(--line); padding-block: 1rem }
 #send-review dt { color: var(--muted); font-size: .9rem; margin-bottom: .2rem }
@@ -418,4 +427,5 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 }
 @media (max-width:355px) {
   #wallet-tools button { font-size:.855rem; padding-inline:.63rem }
+  #example table,#example thead { font-size:.82rem }
 }

@@ -119,7 +119,7 @@ function card(batch, index, history, target) {
     if (detail.open && !detail.querySelector('.batch-body')) detail.append(inspect(batch, history))
   }
   detail.ontoggle = populate
-  if (target === index + 1) {
+  if (target === index + 1 || target === batch.post) {
     detail.open = true
     populate()
     requestAnimationFrame(() => detail.scrollIntoView({block:'start'}))
@@ -135,6 +135,8 @@ export function explorer(history, target) {
   summary.textContent = intro + complete + (complete === 1 ? ' batch' : ' batches') +
     ' through block ' + numbered(history.l1Block) + '.'
   if (complete) summary.append(' ' + effective + (effective === 1 ? ' entry' : ' entries') + ' took effect.')
+  if (typeof target==='string' && !history.batches.some(b=>b.post===target))
+    summary.append(' The requested transaction is absent from the replay. Refresh to check for newer blocks.')
   if (!history.localTest) {
     const registration = node('a','text','Registered in block ' + numbered(history.registrationBlock))
     registration.href = 'https://gnosis-chiado.blockscout.com/block/' + history.registrationBlock

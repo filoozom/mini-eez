@@ -290,6 +290,7 @@ def wallet_test(page, base, capture):
     expect(other.locator("#send-balance")).to_have_text("Balance 7.125 A")
     page.locator("#refresh").click()
     page.locator("#multicall-tokens").click()
+    expect(page.locator("#example")).to_be_hidden()
     expect(page.locator("#account-id")).to_have_text(proxy)
     expect(page.locator("#send-balance")).to_have_text("Balance 18 A")
     page.locator("#send-to").fill(destination)
@@ -415,6 +416,26 @@ def exercise(page, base, capture):
     output = json.loads(downloaded.value.path().read_text())
     assert output["chainId"] == 10200 and output["live"] and all(item["covered"] for item in output["inventory"])
     assert "seed" not in json.dumps(output).lower()
+    if not output.get("localTest") and output["rollupId"] == 5:
+        recorded = Path(__file__).resolve().parents[1] / "docs/chiado-payments.json"
+        topup = json.loads(recorded.read_text())["actions"]["topup"]
+        tx = topup["transactionHash"]
+        page.locator("header .brand").click()
+        page.locator(".pitch a[href='#multicall']").click()
+        expect(page.locator("#example")).to_be_visible()
+        expect(page.locator("#wallet-info")).to_contain_text("Payment router")
+        expect(page.locator("#example td")).to_have_text([
+            "0.75 A", "−0.75 A", "0 A", "0.25 A", "+0.25 A", "0.5 A", "0 A", "+0.5 A", "0.5 A"])
+        expect(page.locator("#example-block")).to_have_attribute("href", "https://gnosis-chiado.blockscout.com/tx/"+tx)
+        snap("multicall")
+        page.locator("#example-inspect").click()
+        assert page.url.endswith("#activity/"+tx)
+        expect(page.locator(".batch[open] h3")).to_have_count(8)
+        expect(page.locator(".batch[open]")).to_contain_text(topup["settledRoot"])
+        expect(page.locator(".batch[open] dd").filter(has_text="ExecutionConsumed")).to_have_count(8)
+        snap("calls")
+        page.locator("nav a[href='#activity']").click()
+        expect(page.locator(".batch[open]")).to_have_count(0)
     if output["batches"]:
         latest = output["batches"][-1]
         page.locator("#search").fill(latest["post"])
