@@ -17,5 +17,8 @@ export default {
   "ledgerProxy": "0xd07cA0d170E760a30C8810C102Ca8Ad3d9e984eF",
   "vkey": "0x38ea2c7fa2ec389e2bc28b900769ceb8fbc15682122f912b363e4fdc6b6d0e6d",
   "initialRoot": "0x42d5d457136d6ef56ded188c25d6a1417816e0fc7e3ccd251fec040abcc664c1",
-  "proxyInitCodeHash": "0x77efe20d2ac5e0fed4ae28ca7ff316140c26a8effce177da30afccd995a05741"
+  "proxyInitCodeHash": "0x77efe20d2ac5e0fed4ae28ca7ff316140c26a8effce177da30afccd995a05741",
+  "payments": "0x0C6F939F793fCA9996D7274f1899Fc61A915043d",
+  "accountInitCodeHash": "0xe8bc53797c1567f2946ed9cbe536735fcce5323a3a39c9ac72ba547ef6ef23f3",
+  "paymentsCodeSha256": "b7bbfcd42a398a89b8b2a664c645f1ed3d205e8fbcf939513fba499f607fd947"
 }
