@@ -27,7 +27,7 @@ A token’s ID is its Chiado contract address. The [state root](../SPEC.md#3-l2-
 | Ledger | `balanceOf`, `transfer` | Read any balance. Spend only the caller’s own balance. |
 | Bridge | `mint`, `burn` | Only the configured Chiado vault can credit a deposit or debit a withdrawal. The faucet’s `l1.mint` creates test ERC-20s on Chiado separately. |
 
-The [reusable account](BUILDER.md#why-reuse-an-account) lets different Solidity functions make calls as the same L2 owner. Reusing an address on Chiado requires no new ledger operation.
+The [reusable account](BUILDER.md#why-reuse-an-account) lets different Solidity functions make calls as the same L2 owner. Reusing an address on Chiado requires no new ledger operation. [Follow one address through three runs](https://mineez.gcd.ovh/#stf/account).
 
 Each call returns the next state, a success flag and encoded return data. A failed call keeps its input state. A read consumes a prepared entry in order, so it sees all preceding writes. The [Solidity interface](../contracts/src/interfaces/IMiniModules.sol) omits `view` because consuming the entry changes the EEZ queue.
 

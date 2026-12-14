@@ -5,7 +5,7 @@ The site uses one Builder for [Solidity on Chiado](../docs/BUILDER.md) and [sign
 [Mount the attester only on an authorized host](../docs/DOCKER_HANDOFF.md).
 The default Compose stack lets anyone inspect real Chiado history and compile examples without a key.
 
-Start with [the rollup guide](../docs/ROLLUP.md). The [STF walkthrough](https://mineez.gcd.ovh/#stf) uses the same browser replay as Explorer. It compares five public batches, including a read that kept the root and a withdrawal that wrote a zero balance. Each transaction has a direct link such as [the signed L2 transfer](https://mineez.gcd.ovh/#stf/native).
+Start with [the rollup guide](../docs/ROLLUP.md). The [STF walkthrough](https://mineez.gcd.ovh/#stf) uses the same browser replay as Explorer. It compares five historical batches, including a read that kept the root and a withdrawal that wrote a zero balance. [Reuse a balance](https://mineez.gcd.ovh/#stf/account) follows one wallet through three more batches. Each transaction has a direct link such as [the signed L2 transfer](https://mineez.gcd.ovh/#stf/native).
 
 ## Try it
 

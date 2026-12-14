@@ -150,6 +150,7 @@ function navigate(){
     else loadingExplorer()
   } else $('#batch-detail').replaceChildren()
   if(page==='architecture') $('#architecture').scrollIntoView()
+  else if(page==='stf' && id==='account' && !switchingExample) $('#stf-examples').scrollIntoView()
   else if(route!=='content' && !switchingExample) window.scrollTo(0,0)
   if(!state && !busy && ['builder','explorer','stf'].includes(page)) perform('start')
 }

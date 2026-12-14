@@ -107,7 +107,7 @@
           <div class="questions">
             <details open><summary>Which account should receive my tokens?</summary>
               <p>Choose the <a class="text" href="#guide/send">ML-DSA account</a> for transfers authorized on L2. Its random key stays in this browser profile on this site. Another browser gets a different account. Clearing site data can permanently lock you out.</p>
-              <p>Choose the <a class="text" href="#guide/proxy">wallet proxy</a> to keep control across browsers. Each future spend must come from Chiado through EEZ. The tokens stay on L2 in both cases.</p>
+              <p>Choose the <a class="text" href="#guide/proxy">wallet proxy</a> to keep control across browsers. Each future spend must come from Chiado through EEZ. The tokens stay on L2 in both cases. <a class="text" href="#stf/account">See how one wallet uses three functions →</a></p>
             </details>
             <details><summary>Does every L2 transfer require my Ethereum wallet?</summary>
               <p>A holder of the ML-DSA key can sign a transfer on L2 without calling L1. A batch publisher still has to post it on Chiado to settle it. A spend from the wallet proxy always needs a new cross-chain call from your wallet.</p>
@@ -139,13 +139,14 @@
       </ol>
       <section id="stf-examples" aria-labelledby="stf-examples-title">
         <h2 id="stf-examples-title">See the rules in action</h2>
-        <p>Compare five separate batches posted to Chiado. Your browser replays them from public data. A and B are test tokens. The state root is a fingerprint of the ledger.</p>
-        <div class="tabs" id="stf-choices" role="group" aria-label="Choose a Chiado transaction">
+        <p>Your browser replays real batches from public Chiado data. A and B are test tokens. The state root is a fingerprint of the ledger.</p>
+        <div class="tabs" id="stf-choices" role="group" aria-label="Choose a Chiado example">
           <a href="#stf/native">L2 transfer</a>
           <a href="#stf/pay">Proxy payment</a>
           <a href="#stf/send">Deposit &amp; send</a>
           <a href="#stf/check">Read balances</a>
           <a href="#stf/withdraw">Withdraw</a>
+          <a href="#stf/account">Reuse a balance</a>
         </div>
         <div id="stf-example" aria-live="polite" aria-atomic="true"></div>
       </section>
@@ -187,6 +188,12 @@
           <p>It’s a fingerprint of the ledger. A Merkle trie stores balances by token and owner, total supply by token and nonces by account. A token’s ID is its Chiado ERC-20 address. Each number is a 256-bit unsigned integer.</p>
           <p><code>root = keccak256(0x02 ‖ vault address ‖ trie root)</code></p>
           <p>The vault address binds the ledger to one vault. A missing balance reads as zero. Writing zero creates a stored entry, so a deposit followed by a full withdrawal can change the root even when all final amounts match their starting values.</p>
+        </details>
+        <details>
+          <summary>Why couldn’t an earlier function spend my balance?</summary>
+          <p>Anyone can read the amount held at an address. Only the account that owns it can make a payment. The original Builder gave each new function a different address with a zero balance. Both that account and the attester limited spending to the current deposit.</p>
+          <p>Builder now separates the code from the account. Your wallet uses one address across runs. Its account checks each call in order, including the token, recipient and amount. When the run ends, the function loses permission.</p>
+          <p>The older wallet proxy only obeys the original payment router. If it holds tokens, Builder offers a separate move through that router. You can leave the tokens there. The <a class="text" href="#builder/l2/transfer">ML-DSA account</a> still requires its own key.</p>
         </details>
         <details>
           <summary>What goes into the Rust functions?</summary>
@@ -420,7 +427,7 @@
         <details id="account-guide">
           <summary>Which account can my code spend from?</summary>
           <p><strong>Solidity can spend from your Chiado wallet’s L2 account.</strong> Each run deploys new code, but the account calling it stays the same. You keep using your existing wallet, even in another browser. Every spend requires a Chiado transaction. The function can only make the calls you reviewed during that run.</p>
-          <p>Try <a class="text" href="#guide/proxy">keeping 1 A on L2</a>. A second function can <a class="text" href="#guide/spend">send 0.5 A</a> to your browser account. A third can <a class="text" href="#guide/redeem">withdraw the other 0.5 A</a> as real test tokens on Chiado. Only the first function needs a deposit.</p>
+          <p>Try <a class="text" href="#guide/proxy">keeping 1 A on L2</a>. A second function can <a class="text" href="#guide/spend">send 0.5 A</a> to your browser account. A third can <a class="text" href="#guide/redeem">withdraw the other 0.5 A</a> as real test tokens on Chiado. Only the first function needs a deposit. <a class="text" href="#stf/account">Compare all three receipts →</a></p>
           <p>Your code can read the <a class="text" href="#guide/send">ML-DSA account</a> and pay it. Only its browser key can spend that balance. Choose <a class="text" href="#builder/l2/transfer">MinEEZ · L2</a> to sign a transfer. A publisher still posts the batch to settle it. Your Chiado wallet cannot recover this key.</p>
           <p>Have an older wallet proxy? It only accepts payments through the original router. If it holds tokens, you can review a move to your reusable account. Both addresses are on L2. You decide whether to move anything.</p>
         </details>

@@ -440,7 +440,9 @@ def transition_test(page, base, capture, mode):
     ready(page)
     sample = page.locator("#stf-example")
     if mode == "anvil":
+        page.locator("#stf-choices a[href='#stf/account']").click()
         expect(sample).to_contain_text("no Chiado history")
+        expect(sample.locator(".account-runs")).to_have_count(0)
         expect(sample.locator("table")).to_have_count(0)
     else:
         # These are distinct, settled batches. L1 supply is outside this table.
@@ -471,6 +473,18 @@ def transition_test(page, base, capture, mode):
         matched(page)
         page.locator("#batch-detail a[href='#stf/withdraw']").click()
         expect(sample).to_contain_text("explicit zero")
+        page.locator("#stf-choices a[href='#stf/account']").click()
+        series = json.loads((Path(__file__).parent.parent / "docs/chiado-accounts.json").read_text())
+        expect(sample.locator(".same-account a")).to_have_text(series["account"])
+        expect(sample.locator(".account-runs code")).to_have_text(["0 A → 1 A", "1 A → 0.5 A", "0.5 A → 0 A"])
+        for i, key in enumerate(("proxy", "spend", "redeem")):
+            item = sample.locator(".account-runs li").nth(i)
+            run = series["runs"][key]
+            expect(item.locator(".row a")).to_have_attribute("href", "#explorer/" + run["post"])
+            expect(item.locator(".run-proof a")).to_have_attribute("href", "https://repo.sourcify.dev/10200/" + run["program"])
+        snap(page, capture, "same-account")
+        if capture:
+            page.locator("#stf-examples").screenshot(path=str(capture / f"sequence-{page.viewport_size['width']}.png"))
     for detail in page.locator(".stf-technical details").all():
         detail.locator("summary").click()
     expect(page.locator(".stf-technical")).to_contain_text("apply_tx")

@@ -1,10 +1,15 @@
 import {$, $$, node, format, numbered, short} from './ui.mjs'
-import {receipts} from './guides.mjs'
+import {receipts,demos} from './guides.mjs'
 import deployment from './deployment.mjs'
 
-// The narrative belongs only to these five public transactions. Read every
+// The narrative belongs only to these public transactions. Read every
 // amount, address, return value and root from the browser's settled replay.
+const sequence=['proxy','spend','redeem']
 const examples={
+  account:{
+    title:'One wallet, three functions',
+    rule:'Each run deployed different Solidity code on Chiado. All three used the same L2 account. The wallet approved a specific list of calls for each run.'
+  },
   native:{
     title:'An L2 key signed a transfer',
     rule:'MinEEZ checked the ML-DSA signature, transaction number and funds. The recipient was a wallet proxy. The tokens stayed on L2 and a publisher paid Chiado gas.',
@@ -33,6 +38,7 @@ const examples={
 }
 
 export function transitionCase(hash){
+  if(sequence.some(key=>demos[key]===hash)) return 'account'
   return Object.keys(examples).find(name=>receipts[name]===hash)
 }
 
@@ -105,6 +111,50 @@ function comparison(rows){
   return table
 }
 
+// Follow the same holder across three real, successive batches. Never fill
+// a missing row using a preset amount, an unrelated run or the current head.
+function reuse(box,intro,batches){
+  const first=batches[0]
+  const holder=first.functionAccount
+  const token=deployment.tokenA.toLowerCase()
+  const rows=batches.map(b=>b.balances.find(t=>t.address===holder?.toLowerCase() && t.token===token))
+  if(!holder || !rows.every(Boolean) || new Set(batches.map(b=>b.program)).size!==3 ||
+    !batches.every((b,i)=>b.persistent && b.functionAccount===holder && b.wallet===first.wallet &&
+      (!i || (b.preRoot===batches[i-1].settledRoot && rows[i].before===rows[i-1].settled)))){
+    box.replaceChildren(intro,node('p','stf-unavailable','The three runs do not match. Open Explorer to check this account.'))
+    return
+  }
+  const address=node('div','same-account')
+  address.append(node('span','','Demo wallet on L2'),link(holder,'#explorer/address/'+holder))
+  intro.append(address,node('p','','Each function sees this address as msg.sender. Your own wallet works the same way, even if you switch browsers. No extra key is needed.'))
+  const list=node('ol','account-runs')
+  const descriptions=[
+    ['Keep A on L2','The vault locked the tokens on Chiado and credited this L2 balance.'],
+    ['Spend existing A','The browser account received a payment on L2. The vault balance stayed the same.'],
+    ['Withdraw the rest','MinEEZ burned the remaining credit and the vault paid the wallet on Chiado.']
+  ]
+  for(const [i,b] of batches.entries()){
+    const item=node('li')
+    const row=node('div','row')
+    const [label,explanation]=descriptions[i]
+    const balance=rows[i]
+    const amounts=format(balance.before,18)+' A → '+format(balance.settled,18)+' A'
+    const fn=link('Function '+short(b.program)+' ↗','https://repo.sourcify.dev/10200/'+b.program)
+    fn.title='Verified Solidity source for '+b.program
+    fn.target='_blank'
+    fn.rel='noopener noreferrer'
+    row.append(link(label+' →','#explorer/'+b.post),node('code','',amounts))
+    const meta=node('div','run-proof')
+    meta.append(fn,node('span','','Block '+numbered(b.block)))
+    item.append(row,node('p','',explanation),meta)
+    list.append(item)
+  }
+  const links=node('div','stf-links')
+  links.append(node('span','','Three Chiado transactions · One deposit'),link('Compare all runs →','#explorer/address/'+holder),
+    link('Try it in Builder →','#builder/proxy'))
+  box.replaceChildren(intro,list,links)
+}
+
 export function renderSTF(state,id,failed){
   const name=Object.hasOwn(examples,id)?id:'native'
   for(const a of $$('#stf-choices a')){
@@ -112,15 +162,16 @@ export function renderSTF(state,id,failed){
     else a.removeAttribute('aria-current')
   }
   const box=$('#stf-example')
-  const hash=receipts[name]
-  const batch=state?.batches.find(b=>b.post===hash)
+  const hashesToFind=name==='account'?sequence.map(key=>demos[key]):[receipts[name]]
+  const batches=hashesToFind.map(hash=>state?.batches.find(b=>b.post===hash))
+  const [batch]=batches,[hash]=hashesToFind
   const {title,rule,result}=examples[name]
   const intro=node('div','stf-rule')
   intro.append(node('h3','',title),node('p','',rule))
   const traceLink=link('View on Blockscout ↗','https://gnosis-chiado.blockscout.com/tx/'+hash)
   traceLink.target='_blank'
   traceLink.rel='noopener noreferrer'
-  if(!batch || !batch.entries.every(e=>e.effective && e.success)){
+  if(!batches.every(b=>b?.entries.length && b.entries.every(e=>e.effective && e.success))){
     const info=node('div','stf-unavailable')
     const message=deployment.localTest?'This local network has no Chiado history.':
       failed?'Couldn’t load the Chiado replay.':state?'This transaction is missing from the settled replay.':
@@ -134,6 +185,7 @@ export function renderSTF(state,id,failed){
     box.replaceChildren(intro,info)
     return
   }
+  if(name==='account') return reuse(box,intro,batches)
   const {actions,rows}=trace(name,batch,state.inventory)
   const list=node('ol')
   for(const action of actions) list.append(node('li','',action))

@@ -801,3 +801,22 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 #move-dialog .actions { justify-content:flex-end; flex-wrap:wrap }
 #move-dialog h2 { font-size:1.4rem }
 #legacy-account .row { flex-wrap:wrap }
+
+/* Follow one account through three independently posted Solidity functions. */
+#stf-examples { scroll-margin-top:1.75rem }
+.same-account { margin:1.4rem 0 1.2rem; padding:.9rem 1rem; border-radius:.65rem; background:#243c65 }
+.same-account span { display:block; font-size:.84rem; color:#c2d4f7; margin-bottom:.3rem }
+.same-account a { color:white; font:500 .8rem/1.5 var(--mono); overflow-wrap:anywhere }
+.account-runs { display:grid; margin:0; list-style:none; padding:0 clamp(1.2rem,2.6vw,2rem); counter-reset:run }
+.account-runs li { padding:1.18rem 0 1.18rem 2.4rem; position:relative; counter-increment:run }
+.account-runs li+li { border-top:1px solid var(--line) }
+.account-runs li::before { content:counter(run); position:absolute; left:0; top:1.12rem; display:grid; place-items:center; background:#e9f1ff; color:var(--blue); font:570 .84rem var(--mono); width:1.65rem; height:1.65rem; border-radius:50% }
+.account-runs .row { flex-wrap:wrap; gap:.3rem 1rem }
+.account-runs code { font:560 .97rem var(--mono); color:var(--ink) }
+.account-runs p { margin:.3rem 0 .45rem; line-height:1.45 }
+.run-proof { display:flex; flex-wrap:wrap; gap:.25rem 1.05rem; font-size:.83rem; color:var(--muted) }
+.run-proof a { font:500 .8rem/1.5 var(--mono) }
+@media(max-width:480px) {
+  .account-runs li { padding-left:2.1rem }
+  .account-runs .row { align-items:flex-start; flex-direction:column; gap:.45rem }
+}

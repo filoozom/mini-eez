@@ -31,9 +31,11 @@ The function saves your starting balance. The faucet mints a test ERC-20 on Chia
 
 ## Why reuse an account
 
+[![How one reusable account spends across three real functions](reuse-account.png)](https://mineez.gcd.ovh/#stf/account)
+
 A **persistent Builder account** is the address your Chiado wallet uses on the MinEEZ ledger. The site calls it **My Chiado wallet on L2**. You keep the same wallet and key. You can close the tab, switch browsers or edit your function and still control that balance. Each function gets its own new contract. Its permission to make calls ends when that run ends.
 
-Try these three functions in sequence. In the public example, the wallet started with 0 A on L2 and the demo browser already had 1 A. Compare **Wallet on L2** and **Function** in each receipt. All three used [the same account](https://repo.sourcify.dev/10200/0x3ab124272F2a839ceAFcE078b11130Ea97569FFb) and different code.
+[Compare the three runs without connecting a wallet](https://mineez.gcd.ovh/#stf/account) or try the functions in sequence. In the public example, the wallet started with 0 A on L2 and the demo browser already had 1 A. Compare **Wallet on L2** and **Function** in each receipt. All three used [the same account](https://repo.sourcify.dev/10200/0x3ab124272F2a839ceAFcE078b11130Ea97569FFb) and different code.
 
 | Function | Wallet on L2 | Browser on L2 | Wallet on Chiado | Receipt |
 | --- | ---: | ---: | --- | --- |

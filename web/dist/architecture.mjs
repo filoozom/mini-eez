@@ -99,6 +99,11 @@ export function guidePage(name){
   }
   steps.append(node('h2','','Follow the calls'),list,node('h2','','What to look for in Explorer'),node('p','',g.evidence))
   steps.append(receiptLink('Open the Chiado receipt →',name))
+  if (['proxy','spend','redeem'].includes(name)){
+    const compare=node('p')
+    compare.append(link('See this account across three runs →','#stf/account'))
+    steps.append(compare)
+  }
   if(g.follow?.some(key=>demos[key])){
     steps.append(node('h2','','See how the next payment works'))
     for (const key of g.follow) {
