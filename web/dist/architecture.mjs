@@ -1,59 +1,100 @@
-import {$, $$, icon, node, press} from './ui.mjs'
+import {$, node, icon, press} from './ui.mjs'
+import {examples,liveExample} from './solidity.mjs'
+import {guides,shared} from './guides.mjs'
 
-export const routes = {
-  user: [
-    ['vault','Release A','Release A from the vault','The L2 ledger burns 100 A. Its bridge calls the vault on Chiado, which releases the matching tokens to a proxy for the L2 user.','releaseToProxy()','100 A released','The vault releases A to the L2 user’s proxy.'],
-    ['approve','Allow pool','Give the pool permission','The proxy gives the pool permission to spend exactly 100 A. The other funds in the vault stay where they are.','approve(pool, 100 A)','Allowance set','The proxy approves the pool to spend A.'],
-    ['pool','Swap','Trade A for B','The pool takes 100 A and returns B. Its reserves set the price and the pool takes a 0.3% fee. The output becomes an input to the last call.','swapExactIn()','99.600698 B returned','The pool trades A for B on L1.'],
-    ['unlock','Allow vault','Approve the return trip','Token B is now at the user’s L1 proxy. The proxy authorizes the vault to take the quoted amount.','approve(vault, quote)','Allowance set','The proxy allows the vault to collect B.'],
-    ['ledger','Credit B','Credit the actual output','The vault pulls the amount returned by the pool. The ledger credits precisely that much B to the original account on L2.','pull(swap.result)','99.600698 B credited','L2 credits the amount the swap returned.']
-  ],
-  demo: [
-    ['read','Read A','Read the contract’s balance','An L1 contract asks the L2 ledger how much A it owns. The sequencer has prepared the result, which EEZ checks when the contract calls.','balanceOf(A, demo)','300 A available','The contract reads its L2 balance of A.'],
-    ['burn','Burn A','Release funds for the swap','The vault requests a 100 A burn on L2, then releases the escrowed tokens to the L1 contract. The contract trades those tokens in the pool on Chiado.','burn(A, demo, 100)','200 A left on L2','The vault burns A on L2 and the contract swaps it.'],
-    ['mint','Mint B','Back the new balance','The L1 contract deposits the B it received. The vault asks the rollup to credit the same amount to the contract’s own L2 balance.','mint(B, demo, output)','99.402191 B credited','The vault deposits B and credits it on L2.'],
-    ['ledger','Read B','Read the new balance','The contract reads its new balance before returning. All four prepared calls take effect together when the L1 transaction succeeds.','balanceOf(B, demo)','99.402191 B on L2','The contract reads its updated B balance.']
-  ]
-}
+const stages=[
+  ['approve','Post batch','Chiado · L1','Prepare the calls',
+    'Your browser compiles the function and works out which L2 calls it needs. A test attester signs their results. Your wallet starts one transaction. The factory deploys the function and posts this batch to EEZ.',
+    'eez.postAndVerifyBatch(batch)','EEZ checks the attestation and prepares three results.'],
+  ['mint','Mint','Chiado · L1','Get one test A',
+    'The function asks a faucet for one test token. A new account holds it just for this run. The faucet is on Chiado, so this step uses no L2 entry.',
+    'l1.mint(A, ONE)','The run account now holds 1 A on Chiado.'],
+  ['vault','Deposit','Chiado → MinEEZ','Lock on L1, credit on L2',
+    'The vault locks 1 A on Chiado. It calls the MinEEZ bridge through an EEZ proxy. This consumes the first L2 entry and credits the temporary account.',
+    'l1.deposit(A, ONE)','1 A on L2 is backed by 1 A in the Chiado vault.'],
+  ['read','Read','MinEEZ → Chiado','Use the L2 return value',
+    'Solidity reads the balance it just created. EEZ matches this request to the second prepared call and returns 1 A immediately. The function can use that number on its next line.',
+    'uint256 n = l2.balanceOf(A, msg.sender)','n holds the deposit amount. This read leaves balances unchanged.'],
+  ['ledger','Send','MinEEZ · L2','Choose who can spend next',
+    'The last entry moves 1 A to the browser’s L2 account. The ML-DSA key can authorize a future L2 transfer. Change the recipient to walletProxy to require a Chiado wallet call for every future spend.',
+    'l2.transfer(A, browser, n)','The vault keeps 1 A locked. The temporary account ends empty.']
+]
 
 export function setupArchitecture() {
-  let origin = 'user', selected = 0
-  function select(index) {
-    selected = index
-    const steps = routes[origin]
-    const [, , title, explanation, method, result] = steps[selected]
-    press('.step', 'step', String(index))
-    $('#step-location').textContent = 'Call ' + (index + 1) + ' of ' + steps.length + (origin === 'user' ? ' · on L1' : ' · on L2')
-    $('#step-title').textContent = title
-    $('#step-text').textContent = explanation
-    $('#step-code').textContent = method
-    $('#step-result').textContent = result
-    $('#step-advance').textContent = selected === steps.length - 1 ? 'Start again' : 'Next step'
+  let selected=0
+  function select(index){
+    selected=index
+    const [,,layer,title,explanation,method,result]=stages[index]
+    press('.step','step',String(index))
+    $('#step-location').textContent=(index+1)+' of '+stages.length+' · '+layer
+    $('#step-title').textContent=title
+    $('#step-text').textContent=explanation
+    $('#step-code').textContent=method
+    $('#step-result').textContent=result
+    $('#step-advance').textContent=index===stages.length-1?'Start again':'Next step →'
   }
-  function change(route) {
-    origin = route
-    press('[data-route]', 'route', origin)
-    const user = route === 'user'
-    $('#auth-type').textContent = user ? 'ML-DSA-44' : 'Contract call'
-    $('#auth-title').textContent = user ? 'Your L2 account' : 'Your L1 contract'
-    $('#auth-description').textContent = user
-      ? 'Your browser signs the five operations and a one-time transaction number with a separate key. The rollup checks that signature.'
-      : 'The gateway selects the contract for your Ethereum address. The contract spends its own L2 balance without an ML-DSA signature.'
-    $('#route-summary').textContent = user
-      ? 'One signed L2 transaction makes five calls on L1. The swap output comes straight back to the same L2 account.'
-      : 'One L1 contract makes four calls to L2. It reads a balance, trades through the pool on Chiado and checks the new balance before it returns.'
-    $('#route-flow').replaceChildren(...routes[route].map(([symbol, name], i) => {
-      const button = node('button','step')
-      const box = node('span','icon')
-      box.append(icon(symbol))
-      button.append(box, node('span','',name))
-      button.dataset.step = i
-      button.onclick = () => select(i)
-      return button
-    }))
-    select(0)
+  $('#route-flow').replaceChildren(...stages.map(([symbol,name],i)=>{
+    const step=node('button','step'), box=node('span','icon')
+    box.append(icon(symbol))
+    step.append(box,node('span','',name))
+    step.dataset.step=i
+    step.onclick=()=>select(i)
+    return step
+  }))
+  $('#step-advance').onclick=()=>select((selected+1)%stages.length)
+  select(0)
+}
+
+function link(text,href,style='text'){
+  const a=node('a',style,text)
+  a.href=href
+  return a
+}
+
+export function exampleMenu(){
+  const list=$('#example-list')
+  for(const [name,guide] of Object.entries(guides)){
+    const row=node('div','example-row'), n=node('span','example-number',String(list.children.length+1).padStart(2,'0'))
+    const button=node('button','example-choice'), text=node('span')
+    button.type='button'
+    button.dataset.example=name
+    button.setAttribute('aria-pressed','false')
+    button.setAttribute('aria-label','Load '+guide.title)
+    text.append(node('b','',guide.title),node('small','',guide.summary))
+    button.append(n,text)
+    const doc=link('Guide','#guide/'+name,'example-guide text')
+    doc.setAttribute('aria-label','Read the guide for '+guide.title)
+    row.append(button,doc)
+    list.append(row)
   }
-  for (const button of $$('[data-route]')) button.onclick = () => change(button.dataset.route)
-  $('#step-advance').onclick = () => select((selected + 1) % routes[origin].length)
-  change('user')
+}
+
+export function guidePage(name){
+  const g=guides[name]
+  const top=node('div','guide-links')
+  top.append(link('← Back to builder','#builder'),link('Load example →','#builder/'+name,'button primary small'))
+  const hero=node('div','guide-heading')
+  hero.append(node('div','eyebrow','Example '+(Object.keys(guides).indexOf(name)+1)+' of '+Object.keys(guides).length),
+    node('h1','',g.title),node('p','lead',g.result))
+  const grid=node('div','guide-grid')
+  const steps=node('article'), list=node('ol','guide-steps')
+  for(const [layer,label,body] of g.steps){
+    const row=node('li')
+    row.append(node('span','micro',layer),node('h3','',label),node('p','',body))
+    list.append(row)
+  }
+  steps.append(node('h2','','Follow the calls'),list,node('h2','','What to look for in Explorer'),node('p','',g.evidence))
+  if(name==='check') steps.append(link('See the recorded balance check →','#explorer/'+liveExample))
+  steps.append(node('h2','','Try a variation'),node('p','',g.change),node('p','',g.caution))
+  const code=node('aside')
+  code.append(node('h2','','Who can spend next?'),node('p','',g.next),node('pre','guide-code',examples[name]),
+    node('p','guide-note','Inside this function, msg.sender is the temporary account. browser is the ML-DSA address. walletProxy is the L2 address controlled by your wallet.'),
+    node('h2','','Run it'),node('p','',shared.run),link('Load in builder →','#builder/'+name,'button primary'))
+  const more=node('div','guide-more')
+  more.append(node('h2','','What EEZ does'),node('p','',shared.eez),node('p','',shared.limits))
+  const related=node('div','guide-links')
+  related.append(link('Compare with '+guides[g.compare].title+' →','#guide/'+g.compare),
+    link('All examples','#builder'))
+  grid.append(steps,code)
+  $('#guide').replaceChildren(top,hero,grid,more,related)
 }

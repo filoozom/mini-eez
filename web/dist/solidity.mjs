@@ -1,5 +1,5 @@
 // Files passed to solc and to Sourcify. The editor text is a Solidity free
-// function, so the signature in the textarea needs no visibility modifier.
+// function, so the fixed signature needs no visibility modifier.
 export const compilerVersion='0.8.34+commit.80d5c536'
 export const liveExample='0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c'
 // Only the body belongs to the textarea. These delimiters are part of the
@@ -28,6 +28,13 @@ export const examples={
 
   uint256 n = l2.balanceOf(A, msg.sender);
   require(l2.transfer(A, browser, n));
+}`,
+  proxy:`function executeCrossChain() {
+  l1.mint(A, ONE);
+  l1.deposit(A, ONE);
+
+  uint256 n = l2.balanceOf(A, msg.sender);
+  require(l2.transfer(A, walletProxy, n));
 }`,
   split:`function executeCrossChain() {
   l1.mint(A, 2 * ONE);

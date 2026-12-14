@@ -50,6 +50,7 @@ assert.equal(invoke('if (l2.balanceOf(A, browser) > 0) { l2.balanceOf(B, browser
 
 for (const [name,ops,reads] of [
   ['send',[0,1,2,3],[unit]],
+  ['proxy',[0,1,2,3],[unit]],
   ['split',[0,1,2,3,3,2],[2n*unit,0n]],
   ['withdraw',[0,1,2,4,2],[unit,0n]]
 ]){
@@ -61,6 +62,12 @@ for (const [name,ops,reads] of [
   const {steps,creationHash,runtimeHash}=discover(compiled)
   assert.equal(run({action:'codeHash',code:compiled.runtime}),runtimeHash)
   assert.deepEqual(steps.map(s=>s.op),ops)
+  if (name==='send' || name==='proxy') {
+    const recipient=name==='send'?state.user.address:state.proxy.address
+    assert.equal(steps[3].to.toLowerCase(),recipient.toLowerCase())
+    assert.notEqual(steps[3].to.toLowerCase(),wallet.toLowerCase())
+    assert.equal(steps[3].amount,String(unit))
+  }
   const intent={kind:'solidity',user:wallet,nonce,steps,creationHash,root:state.root}
   const review=run({action:'reviewProgram',intent,snapshot})
   assert.notEqual(review.account,review.program)

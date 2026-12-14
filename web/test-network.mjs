@@ -281,7 +281,7 @@ console.log('PASS  Wallet spent 15 A to bring 7 A and 0 A to 11 A each in one tr
 // The Solidity compiler and function code are local. Only the typed intent
 // and the witness are sent to the test signer. Check every L1 execution log.
 const onChiado=async()=>BigInt(await rpc('eth_call',[{to:d.tokenB,data:'0x70a08231'+wallet.slice(2).padStart(64,'0')},'latest']))
-for(const [example,count] of [['send',3],['split',5],['withdraw',4],['check',1]]){
+for(const [example,count] of [['send',3],['proxy',3],['split',5],['withdraw',4],['check',1]]){
   const before=state
   const walletB=await onChiado()
   const compiled=compile(examples[example],d,state)
@@ -313,7 +313,7 @@ for(const [example,count] of [['send',3],['split',5],['withdraw',4],['check',1]]
   assert.deepEqual(b.entries.flatMap(e=>e.steps.filter(s=>s.call.method.startsWith('balanceOf(')).map(s=>s.call.result)),
     review.reads.map(r=>r.value))
   assert.equal(BigInt(state.user.a)-BigInt(before.user.a),['send','split'].includes(example)?unit:0n)
-  assert.equal(BigInt(state.proxy.a)-BigInt(before.proxy.a),example==='split'?unit:0n)
+  assert.equal(BigInt(state.proxy.a)-BigInt(before.proxy.a),['proxy','split'].includes(example)?unit:0n)
   assert.equal(await onChiado()-walletB,example==='withdraw'?unit:0n)
   assert.ok(state.inventory.every(r=>r.equal))
   if (example==='check') assert.equal(state.root,before.root)
@@ -335,5 +335,5 @@ for(const kind of ['release','return']) {
   assert.equal(BigInt(state.custody.a),outside)
   assert.equal(BigInt(state.user.a),held-outside)
 }
-assert.equal(submissions,15)
+assert.equal(submissions,16)
 console.log('PASS  Receipt mismatches rejected and L2 ⇄ Chiado proxy balances reconciled')

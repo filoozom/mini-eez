@@ -29,7 +29,7 @@
 !worker/chiado.mjs
 !worker/attester.wasm
 !dist/builder.mjs
-!dist/layers.mjs
+!dist/guides.mjs
 !dist/verification.mjs
 !dist/solidity.mjs
 !dist/compiler.js

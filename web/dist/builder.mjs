@@ -2,6 +2,7 @@ import {$, $$, format, show, node, numbered, notify} from './ui.mjs'
 import deployment from './deployment.mjs'
 import {template, placeholder, bodyOf, functionSource, examples, compileFunction, ledger, bridge, liveExample} from './solidity.mjs'
 import {verifySource} from './verification.mjs'
+import {guides} from './guides.mjs'
 
 const snippets=[
   ['l1.mint', 'Get test tokens on Chiado.', 'l1.mint(A, ONE);'],
@@ -10,12 +11,6 @@ const snippets=[
   ['l2.transfer', 'Send tokens to another L2 account.', 'l2.transfer(A, browser, ONE);'],
   ['l1.withdraw', 'Burn on L2 and pay your Chiado wallet.', 'l1.withdraw(A, ONE);']
 ]
-const tips={
-  send:'Mint 1 A, deposit it, then use the balance returned by L2 to pay your browser account.',
-  split:'Use the balance returned by L2 to send half to your browser and half to your wallet proxy.',
-  withdraw:'Deposit 1 B, withdraw the amount returned by L2 to your Chiado wallet, then check that nothing remains.',
-  check:'Check for at least 1 A across your two L2 accounts. The second read runs only if the proxy holds less than 1 A.'
-}
 const external=(label,url)=>{
   const a=node('a','text',label)
   a.href=url
@@ -25,8 +20,8 @@ const external=(label,url)=>{
 }
 const explorer=address=>'https://gnosis-chiado.blockscout.com/address/'+address
 const txLink=batch=>{
-  const a=node('a','text','Inspect in Activity →')
-  a.href='#activity/'+batch.post
+  const a=node('a','text','Trace in Explorer →')
+  a.href='#explorer/'+batch.post
   return a
 }
 
@@ -171,8 +166,8 @@ function reviewContent(review,state) {
   const calls=$('#review-calls')
   calls.replaceChildren()
   const count=review.steps.filter(s=>s.op!==0).length
-  $('#review-count').textContent='One Chiado transaction deploys your function and makes '+count+
-    ' synchronous L2 call'+(count===1?'':'s')+'. A failed call or check reverts the entire transaction.'
+  $('#review-count').textContent='One Chiado transaction deploys your function, posts one batch to EEZ and runs '+
+    count+' synchronous L2 call'+(count===1?'':'s')+'. If a check fails, everything reverts.'
   const owner=a=>!a?'this run’s account':a.toLowerCase()===state.user.address.toLowerCase()?'your browser account':
     a.toLowerCase()===state.proxy.address.toLowerCase()?'your wallet proxy':'this L2 address'
   for (const [index,step] of review.steps.entries()){
@@ -200,9 +195,11 @@ function reviewContent(review,state) {
     sources.append(node('h3','',name),node('pre','',content))
   $('#function-source').open=false
   const paysBrowser=review.steps.some(s=>s.op===3 && s.to?.toLowerCase()===state.user.address.toLowerCase())
+  const paysProxy=review.steps.some(s=>s.op===3 && s.to?.toLowerCase()===state.proxy.address.toLowerCase())
   $('#function-authorization').textContent=(deployment.localTest?'Local test. Public verification is off. ':
     'Your wallet pays test gas and sends 0 xDAI. Your code, comments and addresses will be public on Sourcify. ')+
-    (paysBrowser?'Only this browser’s ML-DSA key can spend tokens sent to browser. Clearing site data can lock you out.':'')
+    (paysBrowser?'Only this browser’s ML-DSA key can spend its share. Clearing site data can lock you out. ':'')+
+    (paysProxy?'Spending the proxy balance always requires a call from your Chiado wallet.':'')
 }
 
 // Verification has its own lifecycle. Retrying it can never resubmit a wallet call.
@@ -236,7 +233,9 @@ export function setupBuilder(live,perform) {
     report('')
     if(!keepStatus && !busy && !live.pending) $('#progress').textContent=''
     const example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
-    $('#code-tip').textContent=tips[example]||defaultTip
+    $('#code-tip').textContent=guides[example]?.result || (code.value?'Up to eight calls. Send or withdraw everything you mint.':defaultTip)
+    show($('#active-guide'),Boolean(example))
+    if (example) $('#active-guide').href='#guide/'+example
     for(const el of $$('[data-example]')) el.setAttribute('aria-pressed',String(example===el.dataset.example))
   }
   const replace=editor(code,change)
@@ -248,12 +247,12 @@ export function setupBuilder(live,perform) {
     for(const el of $$('#snippets button,[data-example],#reset-function,#check-code')) el.disabled=locked
     check.textContent=compiling?'Compiling…':'Check code'
     button.disabled=locked || busy || !state || state.readOnly || Boolean(live.wallet && live.keyProblem())
-    button.textContent=state?.readOnly?'Read-only site':!live.wallet?'Connect wallet':'Review transaction'
+    button.textContent=state?.readOnly?'Read-only site':!live.wallet?'Connect & review':'Review transaction'
     const batch=state?.batches.find(b=>b.post===liveExample && b.functionAccount)??state?.batches.findLast(b=>b.functionAccount)
     show(demo,Boolean(batch))
     if (batch) {
-      demo.href='#activity/'+batch.post
-      demo.textContent=batch.post===liveExample?'See Check funds on Chiado →':'See a deployed function in Activity →'
+      demo.href='#explorer/'+batch.post
+      demo.textContent=batch.post===liveExample?'See Check funds in Explorer →':'Inspect a run in Explorer →'
     }
   }
   async function compile(forReview){
@@ -291,7 +290,11 @@ export function setupBuilder(live,perform) {
     } finally {compiling=false;display()}
   }
   check.onclick=()=>compile(false)
-  button.onclick=()=>live.wallet?compile(true):perform('connect')
+  button.onclick=async()=>{
+    if (!code.value.trim()) return compile(true)
+    if (!live.wallet) await perform('connect')
+    if (live.wallet && !live.pending && page==='builder') await compile(true)
+  }
   dialog.onclose=()=>{review=null}
   $('#deploy-function').onclick=()=>{
     const intent=review
@@ -314,9 +317,10 @@ export function setupBuilder(live,perform) {
     head.append(node('h2','','Function executed'),txLink(batch))
     const reads=batch.entries.flatMap(e=>e.steps.filter(s=>s.call?.method?.startsWith('balanceOf('))
       .map(s=>format(s.call.result,18)+' '+(s.call.args[0]===deployment.tokenA.toLowerCase()?'A':'B')))
-    const detail='Block '+numbered(batch.block)+' · '+batch.entries.length+' L2 call'+(batch.entries.length===1?'':'s')+
+    const detail='Chiado block '+numbered(batch.block)+' · Batch '+(data.index+1)+' · '+batch.entries.length+' L2 call'+(batch.entries.length===1?'':'s')+
       (reads.length?' · Balance reads returned '+reads.join(' → '):'')
-    receipt.replaceChildren(head,node('p','',detail))
+    const effect=batch.preRoot===batch.settledRoot?'The L2 state root stayed the same.':'The L2 state root changed.'
+    receipt.replaceChildren(head,node('p','',detail),node('p','','Your wallet posted one batch to EEZ and ran the function in the same transaction. '+effect))
     const links=node('div','receipt-links')
     const verify=node('span'), account=node('span')
     const checkedSource=async()=>{
@@ -345,5 +349,9 @@ export function setupBuilder(live,perform) {
     show(receipt,true)
     if(page==='builder') receipt.scrollIntoView({block:'nearest'})
   }
-  return {render,settled}
+  function load(name){
+    if(!Object.hasOwn(examples,name) || code.readOnly) return
+    replace(examples[name])
+  }
+  return {render,settled,load}
 }

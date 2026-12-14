@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8faff">
-  <meta name="description" content="Explore MinEEZ, a Rust rollup that calls Gnosis Chiado contracts. Swap test tokens and inspect every cross-chain call.">
+  <meta name="description" content="Write Solidity on Chiado, call the MinEEZ rollup and inspect both layers of the transaction.">
   <title>MinEEZ · Synchronous rollup</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,15 +18,16 @@
       <a class="brand" href="#overview" aria-label="MinEEZ home"><img src="mark.svg" alt="" width="34" height="34"><b>Min<span>EEZ</span></b></a>
       <nav aria-label="Main">
         <a href="#overview">Overview</a>
-        <a href="#architecture">Architecture</a>
-        <a href="#activity">Activity</a>
+        <a href="#architecture">How it works</a>
+        <a href="#explorer">Explorer</a>
         <a class="source" href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4.5 4H12v7.5"/></svg></a>
       </nav>
       <div class="tools">
         <span id="network" class="network">
           <span class="status"></span><span id="network-name">Chiado</span>
         </span>
-        <a href="#swap" class="button dark small" id="open-app">Open dApp</a>
+        <a href="#builder" class="button dark small" id="open-app">Open builder</a>
+        <button id="wallet" class="button dark small" hidden>Connect wallet</button>
       </div>
     </div>
   </header>
@@ -35,39 +36,27 @@
       <div class="hero">
         <div class="wrap hero-grid">
           <div class="pitch">
-            <div class="eyebrow"><span class="slashes"></span>Synchronous rollup</div>
-            <h1>One swap,<br><em>two chains.</em></h1>
-            <p>MinEEZ runs a rollup in your browser. Swap test tokens on Gnosis Chiado and use the result on L2 in the same block, or send tokens directly to another L2 account.</p>
+            <div class="eyebrow"><span class="slashes"></span>MinEEZ on Chiado</div>
+            <h1>One function,<br><em>two layers.</em></h1>
+            <p>Write Solidity on Chiado (L1) that reads a MinEEZ balance (L2) and uses the result right away. Everything runs in one wallet transaction.</p>
             <div class="actions">
-              <a class="button primary" href="#swap">Swap on Chiado</a>
-              <a class="button light" href="#transfer">
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
-                Transfer tokens
-              </a>
+              <a class="button primary" href="#builder">Open builder</a>
+              <a class="button light" href="#explorer">Explore batches</a>
             </div>
-            <a class="text example-link has-builder" hidden href="#builder">Write a Solidity function →</a>
-            <a class="text example-link has-payments" hidden href="#multicall">Explore eight L2 calls in one Chiado transaction →</a>
+            <a class="text example-link" href="#guide/send">Start with the 1 A walkthrough →</a>
           </div>
-          <div class="blueprint" role="img" aria-label="MinEEZ is the upper layer. EEZ verifies its batches and routes calls to the vault and pool on Gnosis Chiado below.">
+          <div class="blueprint" role="img" aria-label="MinEEZ tracks L2 balances. EEZ verifies batches and routes calls to and from Chiado, where the Solidity function and token vault live.">
             <img class="stack" src="layers.svg" width="650" height="520" alt="">
-            <div class="callout l2"><span>L2</span><strong>MinEEZ</strong><small>Rust rollup</small></div>
+            <div class="callout l2"><span>L2</span><strong>MinEEZ</strong><small>Token ledger</small></div>
             <div class="callout eez"><span>EEZ</span><strong>Call routing</strong><small>Batch verification</small></div>
-            <div class="callout l1"><span>L1</span><strong>Chiado</strong><small>Vault &amp; pool</small></div>
+            <div class="callout l1"><span>L1</span><strong>Chiado</strong><small>Solidity &amp; vault</small></div>
           </div>
         </div>
       </div>
       <section id="architecture" class="section wrap">
-        <div class="section-top">
-          <div>
-            <div class="eyebrow"><span class="slashes"></span>Architecture</div>
-            <h2>Follow a swap</h2>
-          </div>
-          <div class="tabs route" aria-label="Swap origin" role="group">
-            <button data-route="user" aria-pressed="true">Start on L2</button>
-            <button data-route="demo" aria-pressed="false">Start on L1</button>
-          </div>
-        </div>
-        <p id="route-summary" class="lead"></p>
+        <div class="eyebrow"><span class="slashes"></span>How it works</div>
+        <h2>Follow one token</h2>
+        <p class="lead">Start with a test token on Chiado. See how your function moves its value to an account on MinEEZ.</p>
         <div class="walkthrough">
           <div id="route-flow" class="flow" role="group" aria-label="Inspect a step"></div>
           <div class="step-info">
@@ -83,25 +72,16 @@
             </div>
           </div>
         </div>
-        <div class="legend-bar"><span>Illustration with 100 test A. Live prices depend on the pool.</span><a class="text" href="#activity">See Chiado batches</a></div>
+        <div class="legend-bar"><span>Walkthrough of the ML-DSA example</span><a class="text" href="#builder/send">Load the function →</a></div>
         <section class="signatures" aria-labelledby="who-signs">
-          <h3 id="who-signs">Who signs the swap?</h3>
+          <h3 id="who-signs">Who signs what?</h3>
           <div class="signers">
-            <div>
-              <span class="micro" id="auth-type"></span>
-              <h4 id="auth-title"></h4>
-              <p id="auth-description"></p>
-            </div>
-            <div>
-              <span class="micro">ECDSA</span>
-              <h4>Test attester</h4>
-              <p>A server checks the batch and signs a digest of the result. EEZ trusts this signer on Chiado. There is no zero-knowledge proof.</p>
-            </div>
-            <div>
-              <span class="micro">Ethereum · ECDSA</span>
-              <h4>Your wallet</h4>
-              <p>You approve one transaction to the gateway. It carries the whole batch and sends zero xDAI. You pay Chiado test gas.</p>
-            </div>
+            <div><span class="micro">Browser · ML-DSA</span><h4>Future L2 transfers</h4>
+              <p>The browser key controls its own L2 balance. Receiving tokens needs no signature from that key. The key can later authorize a transfer within L2.</p></div>
+            <div><span class="micro">Attester · ECDSA</span><h4>The L2 batch</h4>
+              <p>A test server checks the prepared calls and signs the result. EEZ trusts this signer on Chiado. This deployment has no zero-knowledge proof.</p></div>
+            <div><span class="micro">Wallet · Ethereum</span><h4>The Chiado transaction</h4>
+              <p>Your wallet pays test gas to deploy the function, post the batch and run the code. Your wallet also controls a separate L2 balance through its proxy.</p></div>
           </div>
         </section>
       </section>
@@ -110,83 +90,40 @@
           <div>
             <div class="eyebrow"><span class="slashes"></span>Testnet only</div>
             <h2>Accounts &amp; limits</h2>
-            <p class="lead">Get test A, swap it for B or send either token to another L2 account. These tokens have no redemption value. Wallet addresses and batch contents are public.</p>
+            <p class="lead">Use test tokens only. Deploying publishes your addresses and source, including comments. Never paste secrets into the editor.</p>
           </div>
           <div class="questions">
-            <details open><summary>Does my account follow my wallet?</summary>
-              <p><strong>L2 account.</strong> MinEEZ generates a random key for each connected wallet and stores it in this browser profile on this site. Reloading keeps it. The same wallet in another browser, profile or domain gets a different L2 address.</p>
-              <p>Connect and compare <strong>Your L2 address</strong> with the address you saved. <strong>Check key</strong> tests whether the key for the displayed address can still sign locally. It costs no gas.</p>
-              <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Open <a class="text" href="#transfer">Transfer</a> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
-              <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
-              <p><strong>L1 swap contract.</strong> The L1 contract tab under Swap uses its own balance. It follows your Ethereum address across browsers and can only be used for the swap demo.</p>
-              <p class="has-payments" hidden><strong>Chiado wallet proxy.</strong> In Transfer, choose My Chiado wallet to credit a separate L2 address controlled by your wallet. It stays the same across browsers. Choose Wallet proxy as the sender to send those tokens back.</p>
+            <details open><summary>Which account should receive my tokens?</summary>
+              <p>Choose the <a class="text" href="#guide/send">ML-DSA account</a> for transfers authorized on L2. Its random key stays in this browser profile on this site. Another browser gets a different account. Clearing site data can permanently lock you out.</p>
+              <p>Choose the <a class="text" href="#guide/proxy">wallet proxy</a> to keep control across browsers. Each future spend must come from Chiado through EEZ. The tokens stay on L2 in both cases.</p>
             </details>
-            <details class="has-payments" hidden><summary>Where do wallet transfers settle?</summary>
-              <p>The tokens stay on MinEEZ. The wallet’s proxy has its own L2 balance, so you won’t see an ERC-20 deposit in your Chiado wallet. Review shows the controlling wallet and the actual L2 destination.</p>
-              <p>Use your usual Chiado wallet. EEZ sees the contract calling the ledger, so MinEEZ gives each wallet a separate proxy address. A normal L2 transfer can credit it immediately. On its first spend, the router creates that proxy on Chiado. Only its owner can spend through it.</p>
-              <p>In <a class="text" href="#multicall">Multicall</a>, set a target balance for two recipients. Your wallet proxy reads three L2 balances, pays both shortfalls and checks all three balances again. The contract reverts the entire transaction if either recipient misses the target or your total exceeds the approved amount.</p>
-              <p>The browser prepares the eight calls and their results in advance. EEZ verifies the attestation, matches each call and returns its prepared result synchronously. Inspect the eight <code>ExecutionConsumed</code> events in Activity.</p>
+            <details><summary>Does every L2 transfer require my Ethereum wallet?</summary>
+              <p>A holder of the ML-DSA key can sign a transfer on L2 without calling L1. A batch publisher still has to post it on Chiado to settle it. A spend from the wallet proxy always needs a new cross-chain call from your wallet.</p>
+              <p>All five Builder examples start on Chiado. They only spend fresh faucet tokens. Builder does not send existing account balances.</p>
             </details>
-            <details class="has-builder" hidden><summary>Can Solidity on Chiado use an L2 return value?</summary>
-              <p>Yes. Open <a class="text" href="#builder">Builder</a> and choose <strong>Split 2 A</strong>. The function deposits two A, reads the credited balance from MinEEZ, splits that result between two L2 accounts and checks the remaining balance. One wallet transaction deploys and runs the function.</p>
-              <p>The editor can read existing balances and spend new faucet tokens. The browser compiles Solidity locally. Deploying publishes your code, including comments. You can check the code or inspect the L2 interfaces without a wallet.</p>
+            <details><summary>Why does the batch count increase after a read?</summary>
+              <p>Each successful run posts one batch of prepared L2 calls. EEZ matches the function’s requests to that batch and returns each result. A read is recorded, but it does not change the L2 state root. That root is a fingerprint of account state.</p>
             </details>
-            <details><summary>How does ML-DSA work here?</summary>
-              <p>ML-DSA-44 is a post-quantum digital signature scheme. MinEEZ derives your L2 address from the public key. It looks like an Ethereum address, but the keys are independent.</p>
-              <p>For a transfer from your browser account, the browser signs the token, amount and recipient. For a swap, it signs five calls including the pool minimum. Each signature covers the rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
-              <p>Faucet deposits, L1 contract swaps and wallet proxy payments need no ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole still depends on classical signatures.</p>
-            </details>
-            <details><summary>What runs in this tab?</summary>
-              <p>A Rust program compiled to WebAssembly rebuilds the shared L2 balances from Chiado events. It checks the resulting state root against EEZ, builds the next batch and verifies the attester’s signature.</p>
-              <p>The wallet posts the batch in transaction calldata. This deployment uses no blobs. The gateway also emits the posted data so another browser can replay the same history.</p>
-              <p>The website supplies Chiado data. Missing events or a different state root stop replay. New transactions also need the test attester online.</p>
-            </details>
-            <details><summary>What if the price changes?</summary>
-              <p>The gateway posts and executes the batch in one transaction. Each batch commits to the quoted result, so even a change within the 1% pool limit can cause a revert. Balances stay put on a revert, but you still pay gas. Refresh before trying again.</p>
+            <details><summary>What runs in this browser?</summary>
+              <p>Rust code compiled to WebAssembly replays Chiado events, checks the L2 state against EEZ and prepares the next batch. The Solidity compiler runs locally. Your wallet submits the batch as calldata. This deployment uses no blobs.</p>
+              <p>The ML-DSA-44 secret never leaves this browser. Check key tests it locally for free. Your Ethereum wallet cannot recover it.</p>
             </details>
           </div>
         </section>
       </div>
     </section>
-    <section id="swap" class="app-page wrap" hidden>
+    <section id="builder" class="app-page wrap" aria-labelledby="builder-heading" hidden>
       <div class="page-title">
         <div>
-          <div class="eyebrow"><span class="slashes"></span>Rollup dApp</div>
-          <h1 class="app-actions">
-            <a href="#swap" id="swap-tokens">Swap</a>
-            <a href="#transfer" id="send-tokens">Transfer</a>
-            <a class="has-builder" hidden href="#builder">Builder</a>
-            <a href="#multicall" id="multicall-tokens" class="has-payments" hidden>Multicall</a>
-          </h1>
-        </div>
-        <div class="actions" id="wallet-tools">
-          <button class="button light small" id="refresh">Refresh</button>
-          <button class="button dark small" id="wallet">Connect wallet</button>
+          <div class="eyebrow"><span class="slashes"></span>Builder</div>
+          <h1 id="builder-heading">Write a Solidity function</h1>
         </div>
       </div>
-      <p class="lead" id="session-description"></p>
-      <section id="identity" aria-labelledby="identity-title" hidden>
-        <div class="identity-main">
-          <div class="identity-heading">
-            <h2 id="identity-title">Your L2 address</h2>
-            <span id="identity-origin"></span>
-          </div>
-          <code id="account-id"></code>
-        </div>
-        <div class="actions">
-          <button type="button" class="button light small" id="copy-address">Copy address</button>
-          <button type="button" class="button light small" id="check-key" title="Sign and verify a local test message without gas">Check key</button>
-        </div>
-        <p id="key-result" role="status"></p>
-      </section>
-      <section id="code-lab" aria-label="Solidity editor" hidden>
-        <div id="function-receipt" hidden></div>
+      <p class="lead" id="session-description">Call MinEEZ from Chiado. One wallet transaction posts the L2 batch and runs your function.</p>
+      <div id="function-receipt" hidden></div>
+      <section id="code-lab" aria-label="Solidity editor">
         <div class="code-columns">
           <div class="code-main">
-            <div class="row code-heading">
-              <h2><label for="function-code">Write a Solidity function</label></h2>
-              <button type="button" class="text" id="reset-function">Reset</button>
-            </div>
             <div class="code-window">
               <div class="row file-bar">
                 <span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4 1 8l4 4m6-8 4 4-4 4m-2-10L7 14"/></svg>Function.sol</span>
@@ -211,39 +148,68 @@
               </div>
               <div class="row file-status"><span id="lock-hint"><svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 018 0v3"/></svg>Signature and braces locked</span><span id="caret-position">Ln 2, Col 1</span></div>
             </div>
-            <div class="examples" aria-label="Load example">
-              <span>Examples</span>
-              <button type="button" data-example="send">Send 1 A</button>
-              <button type="button" data-example="split">Split 2 A</button>
-              <button type="button" data-example="withdraw">Withdraw 1 B</button>
-              <button type="button" data-example="check">Check funds</button>
+            <div class="tip-line">
+              <p id="code-tip">Edit between the braces or choose an example. Check code is free.</p>
+              <a class="text" id="active-guide" hidden>Read guide →</a>
             </div>
-            <p id="code-tip">Use up to eight calls. Send or withdraw everything you mint in this run.</p>
             <div id="code-message" role="status" aria-live="polite"></div>
             <div class="actions code-actions">
               <button class="button light" id="check-code" type="button">Check code</button>
               <button class="button primary" id="review-function" type="button">Review transaction</button>
+              <button type="button" class="text" id="reset-function">Reset</button>
             </div>
-            <div id="function-status" role="status"></div>
-            <a class="text" id="function-demo" hidden>See a live example in Activity →</a>
+            <div id="function-status">
+              <div id="progress" role="status" aria-live="polite"></div>
+              <button id="check-pending" type="button" class="button light small" hidden>Check pending transaction</button>
+            </div>
           </div>
-          <aside id="call-guide" aria-labelledby="call-title">
-            <h2 id="call-title">Available calls</h2>
-            <p>Select a call to insert it.</p>
-            <div id="snippets"></div>
-            <details id="function-names" open>
-              <summary>Names you can use</summary>
-              <dl>
-                <dt>A, B</dt><dd>Test tokens</dd>
-                <dt>ONE</dt><dd>One token, or 10¹⁸ units</dd>
-                <dt>msg.sender</dt><dd>This run’s account</dd>
-                <dt>browser</dt><dd>Your browser’s L2 address</dd>
-                <dt>walletProxy</dt><dd>Your wallet’s L2 address</dd>
-              </dl>
-            </details>
-            <button type="button" class="text" id="see-interfaces">View L2 interfaces ↗</button>
+          <aside id="example-menu" aria-labelledby="example-title">
+            <h2 id="example-title">Try an example</h2>
+            <div id="example-list"></div>
+            <a class="text" id="function-demo" hidden>Inspect a run in Explorer →</a>
           </aside>
         </div>
+        <section id="identity" aria-label="Your MinEEZ accounts" hidden>
+          <div class="account-row">
+            <div class="account">
+              <div class="row"><h2>ML-DSA account</h2><b id="browser-balance"></b></div>
+              <code id="account-id"></code>
+              <div class="actions">
+                <button type="button" class="text" id="copy-address">Copy address</button>
+                <button type="button" class="text" id="check-key">Check key</button>
+                <a class="text" id="browser-history">History →</a>
+              </div>
+              <p><strong id="identity-origin"></strong> This browser key can authorize L2 transfers. Clearing site data can lock you out.</p>
+              <p id="key-result" role="status"></p>
+            </div>
+            <div class="account">
+              <div class="row"><h2>Wallet proxy</h2><b id="proxy-balance"></b></div>
+              <code id="proxy-id"></code>
+              <div class="actions">
+                <button type="button" class="text" id="copy-proxy">Copy address</button>
+                <a class="text" id="proxy-history">History →</a>
+              </div>
+              <p>Your Chiado wallet controls this L2 balance across browsers. Each spend requires a cross-chain call from L1.</p>
+            </div>
+          </div>
+        </section>
+        <details id="call-guide">
+          <summary>Available calls and names</summary>
+          <div class="reference-grid">
+            <div><p>Choose a call to insert it in the editor.</p><div id="snippets"></div></div>
+            <div id="function-names">
+              <h3>Names in your function</h3>
+              <dl>
+                <dt>A, B</dt><dd>Test tokens on Chiado and MinEEZ</dd>
+                <dt>ONE</dt><dd>One token, or 10¹⁸ base units</dd>
+                <dt>msg.sender</dt><dd>The temporary account created for this run</dd>
+                <dt>browser</dt><dd>Your browser’s ML-DSA address on L2</dd>
+                <dt>walletProxy</dt><dd>The L2 address controlled by your Chiado wallet</dd>
+              </dl>
+              <button type="button" class="text" id="see-interfaces">View L2 interfaces ↓</button>
+            </div>
+          </div>
+        </details>
         <details id="l2-interfaces">
           <summary>L2 contract interfaces</summary>
           <p>These are the Solidity interfaces to two Rust modules on MinEEZ. The Chiado account calls their EEZ proxies. A balance read consumes a prepared call, so its function has no <code>view</code> modifier. <a class="text" href="https://github.com/filoozom/mini-eez/blob/main/contracts/src/interfaces/IMiniModules.sol" target="_blank" rel="noopener noreferrer">Open IMiniModules.sol on GitHub ↗</a></p>
@@ -264,162 +230,26 @@
         </details>
         <details id="function-how">
           <summary>What happens when I run it?</summary>
-          <p>Try <b>Send 1 A</b>. The faucet gives the new account one test token. The vault locks it on Chiado and credits L2. Solidity reads that balance and sends the exact result to your browser account. <b>Check funds</b> reads your wallet proxy first and checks your browser balance only if needed.</p>
-          <p>Your browser compiles the function and runs it against the replayed rollup state to find its calls. The test attester checks the L2 batch. Your Ethereum wallet then pays gas to deploy the function and its single-use account, post the batch and run the code in one transaction. Each EEZ proxy returns its prepared result immediately. A failed check reverts the entire transaction.</p>
-          <p>Use local variables, arithmetic, conditions and <code>require</code> with the five calls above. Only A and B are supported, up to 1,000,000 per call. This editor excludes arbitrary external calls. It cannot spend your existing balances. Only your browser’s ML-DSA key can spend funds you send to <code>browser</code>. Clearing site data can lock you out.</p>
+          <p>Check code compiles in this browser without a wallet. Review runs the code against the latest replayed L2 state. No transaction is sent until you approve it in your wallet.</p>
+          <p>The test attester checks and signs your batch. Your wallet pays Chiado gas. In one transaction the factory deploys your function and its temporary account, posts the batch to EEZ and runs the function. Every call must match the prepared result. A failure reverts the entire transaction.</p>
+          <p>A successful run adds a batch even if it only reads balances. Explorer shows the Chiado receipt, each L2 result and the state root before and after.</p>
+          <p>Use at most eight calls and only test tokens A and B. Deposit everything you mint, then send or withdraw the entire deposit. The limit is 1,000,000 tokens per call. Your code and comments become public. Builder cannot spend existing balances or call arbitrary contracts.</p>
+        </details>
+        <details id="account-guide">
+          <summary>ML-DSA account or wallet proxy?</summary>
+          <p>Both hold tokens on L2. An <a class="text" href="#guide/send">ML-DSA account</a> can authorize an L2 transfer without a Chiado wallet call. A publisher still posts the batch to settle it. The key stays in this browser and cannot be recovered from your wallet.</p>
+          <p>Your <a class="text" href="#guide/proxy">wallet proxy</a> follows your Chiado wallet across browsers. Spending from it always needs an L1 transaction through EEZ. A <a class="text" href="#guide/withdraw">withdrawal</a> instead gives you an actual token on Chiado.</p>
         </details>
       </section>
-      <section id="workshop" class="app-grid" hidden>
-        <div class="panel">
-          <section id="cross">
-            <h2>Move between layers</h2>
-            <p>Both balances use this browser’s ML-DSA key. Clearing site data can lock you out of both.</p>
-            <label>Direction<select id="direction"><option value="release">MinEEZ L2 → My EEZ proxy on L1</option><option value="return">My EEZ proxy on L1 → MinEEZ L2</option></select></label>
-            <label>Token<select id="move-token"><option>A</option><option>B</option></select></label>
-            <label>Amount<input inputmode="decimal" id="move-amount" value="1" autocomplete="off"></label>
-            <div id="cross-balances"></div>
-            <a class="text" href="#transfer">Keep tokens on L2 instead →</a>
-          </section>
-          <p role="alert" id="build-error"></p>
-          <button class="button primary wide" id="build-review">Review transaction</button>
-          <button class="button light wide" id="build-edit" hidden>Edit amount</button>
-          <div id="build-status"></div>
-        </div>
-        <aside class="trace-panel">
-          <div class="row"><h2 id="build-title">How it runs</h2><span id="build-tag" class="tag">Preview</span></div>
-          <div id="build-flow"></div>
-          <div id="build-result"></div>
-        </aside>
-      </section>
-      <a id="open-cross" class="text" href="#layers" hidden>Move tokens to or from your ML-DSA account’s Chiado proxy →</a>
-      <div class="app-grid" id="usual">
-        <div>
-          <form id="trade" class="panel" novalidate>
-            <div class="tabs" role="group" aria-label="Select account">
-              <button type="button" data-account="user" aria-pressed="true">L2 account</button>
-              <button type="button" data-account="demo" aria-pressed="false">L1 contract</button>
-            </div>
-            <div class="account-row">
-              <span id="account-state">Loading account…</span>
-              <button id="faucet" type="button" class="text" disabled>+ Add test A</button>
-            </div>
-            <p class="account-note" id="account-note"></p>
-            <div class="token-field">
-              <div class="row"><label for="amount">You pay</label><div class="balance">Balance <span id="balance-a">—</span> <button class="max" type="button" disabled>Max</button></div></div>
-              <div class="row"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" type="text" value="100" placeholder="0" maxlength="28" aria-describedby="validation" aria-label="Amount of token A"><div class="token"><span class="coin a">A</span> Token A</div></div>
-            </div>
-            <div class="pair-line" aria-hidden="true"><span></span></div>
-            <div class="token-field">
-              <div class="row"><span id="receive-label">You receive</span><div class="balance">Balance <span id="balance-b">—</span></div></div>
-              <div class="row"><output id="quote" for="amount">—</output><div class="token"><span class="coin b">B</span> Token B</div></div>
-            </div>
-            <div class="terms">
-              <div class="row"><span>Pool fee (0.3%)</span><span id="fee">—</span></div>
-              <div class="row"><span>Pool minimum (1% limit)</span><span id="min-out">—</span></div>
-              <details id="authorization">
-                <summary>What will I sign?</summary>
-                <p id="authorization-summary"></p>
-                <p id="allowances"></p>
-                <p id="wallet-call"></p>
-                <div class="mono" id="gateway-address"></div>
-              </details>
-            </div>
-            <p id="validation" role="alert"></p>
-            <p id="signing-notice" hidden>Clicking Swap signs the L2 order and sends it to the attester. Declining the wallet prompt stops your wallet from posting, but cannot revoke that L2 signature.</p>
-            <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
-          </form>
-          <form id="send-form" class="panel" aria-labelledby="send-heading" novalidate hidden>
-            <div class="row">
-              <h2 id="send-heading">Send on L2</h2>
-              <button id="transfer-faucet" type="button" class="text" disabled>+ Add test A</button>
-            </div>
-            <div id="sources" hidden>
-              <div class="tabs" role="group" aria-label="Send from">
-                <button type="button" data-source="user" aria-pressed="true">Browser · ML-DSA</button>
-                <button type="button" data-source="proxy" aria-pressed="false">Wallet proxy</button>
-              </div>
-              <p id="source-info"></p>
-            </div>
-            <p id="pair-intro" hidden>Bring two L2 accounts to the same balance. Your Chiado wallet proxy pays only the difference for each.</p>
-            <div class="tabs" role="group" aria-label="Token to send">
-              <button type="button" data-token="A" aria-pressed="true"><span class="coin a">A</span> Token A</button>
-              <button type="button" data-token="B" aria-pressed="false"><span class="coin b">B</span> Token B</button>
-            </div>
-            <div class="token-field">
-              <div class="row">
-                <label for="send-amount">Amount</label>
-                <div class="balance"><span id="send-balance">Balance —</span> <button type="button" id="send-max" class="max" disabled>Max</button></div>
-              </div>
-              <input id="send-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="send-balance">
-            </div>
-            <div class="recipient-row">
-              <label for="send-to">Recipient’s MinEEZ L2 address</label>
-              <select id="send-type" aria-label="Recipient address type" class="has-payments" hidden>
-                <option value="l2">MinEEZ address</option>
-                <option value="wallet">Chiado wallet</option>
-              </select>
-            </div>
-            <textarea id="send-to" rows="2" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip"></textarea>
-            <button type="button" id="send-mine" class="text" hidden>My Chiado wallet</button>
-            <div id="second-destination" hidden>
-              <div class="recipient-row">
-                <label for="send-second">Second recipient</label>
-                <select id="second-type" aria-label="Second recipient address type">
-                  <option value="l2">MinEEZ address</option>
-                  <option value="wallet">Chiado wallet</option>
-                </select>
-              </div>
-              <textarea id="send-second" rows="2" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip"></textarea>
-            </div>
-            <p id="send-tip">Paste the address from the recipient’s MinEEZ account.</p>
-            <p id="send-error" role="alert"></p>
-            <button id="review-transfer" class="button primary wide" disabled>Loading rollup…</button>
-          </form>
-          <div id="transaction-status">
-            <div id="progress" role="status" aria-live="polite"></div>
-            <button id="check-pending" type="button" class="button light wide" hidden>Check pending transaction</button>
-          </div>
-        </div>
-        <div class="trace-panel">
-          <div class="row"><h2 id="trace-title">Transaction path</h2><span class="tag" id="trace-status">Preview</span></div>
-          <p id="trace-description"></p>
-          <ol id="trace" class="timeline"></ol>
-          <div id="last-result"></div>
-          <section id="example" aria-labelledby="example-title" hidden>
-            <div class="row">
-              <h3 id="example-title">Chiado example</h3>
-              <span class="tag good">Settled</span>
-            </div>
-            <table aria-label="L2 balances from the example transaction">
-              <thead><tr><th scope="col">Account</th><th scope="col">Before</th><th scope="col">Change</th><th scope="col">After</th></tr></thead>
-              <tbody></tbody>
-            </table>
-            <div class="row">
-              <a class="text" id="example-inspect">Inspect all eight calls</a>
-              <a class="text" id="example-block" target="_blank" rel="noopener noreferrer"></a>
-            </div>
-          </section>
-          <div id="receive-tip" hidden>
-            <h3>Receiving in another browser?</h3>
-            <p>Connect there and choose <strong>Copy address</strong> under <strong>Your L2 address</strong>. Each browser profile gets its own key, even with the same Ethereum wallet. Refresh after the transfer to see the new balance.</p>
-          </div>
-          <div id="multi-tip" hidden>
-            <h3>Try it with two browsers</h3>
-            <p>Add test A to your wallet proxy. Use your browser address and a second MinEEZ address from another profile. Set a target above both balances. Review shows both payouts and the maximum total debit.</p>
-          </div>
-        </div>
+      <div class="builder-network row">
+        <span id="wallet-info"></span>
+        <button class="text" id="refresh" type="button">Refresh</button>
       </div>
-      <p class="wallet-info" id="wallet-info" hidden></p>
-      <section class="stats" aria-label="Rollup state">
-        <div><small>L1 block</small><b id="block-number">—</b></div>
-        <div><small>Posted batches</small><b id="batch-count">—</b></div>
-        <div><small>State root</small><button class="hash-button" id="state-root" disabled>—</button></div>
-        <div><small>Vault backing</small><b id="backing">—</b></div>
-      </section>
     </section>
+    <section id="guide" class="app-page wrap" hidden></section>
     <section id="activity" class="app-page wrap" hidden>
       <div class="page-title">
-        <div><div class="eyebrow"><span class="slashes"></span>Batch explorer</div><h1>Activity</h1></div>
+        <div><div class="eyebrow"><span class="slashes"></span>Chiado · L1 and L2</div><h1>Explorer</h1></div>
         <button class="button light small" id="refresh-activity">Refresh</button>
       </div>
       <p class="lead" id="activity-intro"></p>
@@ -436,7 +266,7 @@
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>Min<span>EEZ</span></b></a>
       <span>Experimental rollup · Test tokens only</span>
-      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#transfer">Transfer</a><a class="has-builder" hidden href="#builder">Builder</a><a class="has-payments" hidden href="#multicall">Multicall</a><a href="#activity">Activity</a>
+      <a href="#architecture">How it works</a><a href="#builder">Builder</a><a href="#explorer">Explorer</a>
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>
@@ -453,35 +283,6 @@
       <button type="button" class="button light cancel">Edit</button>
       <button type="button" class="button primary" id="deploy-function">Deploy &amp; run on Chiado</button>
     </div>
-  </dialog>
-  <dialog id="fund">
-    <div class="row"><h2>Add test A</h2><button class="close" aria-label="Close dialog">×</button></div>
-    <p id="fund-description"></p>
-    <p class="account-note" id="fund-note"></p>
-    <p class="fund-cost">The faucet supplies test A. Your wallet signs one gateway deposit for 0 xDAI plus test gas. No ML-DSA signature is needed.</p>
-    <form id="fund-form" novalidate>
-      <label for="fund-amount">Amount of token A</label>
-      <input id="fund-amount" type="text" inputmode="decimal" value="100" maxlength="28" autocomplete="off">
-      <p id="fund-validation" role="alert"></p>
-      <button class="button primary wide">Deposit A</button>
-    </form>
-  </dialog>
-  <dialog id="send" aria-labelledby="send-title">
-    <div class="row"><h2 id="send-title" tabindex="-1">Review transfer</h2><button class="close" aria-label="Close transfer">×</button></div>
-    <section id="send-review">
-      <div id="send-total"></div>
-      <dl>
-        <dt id="send-from-label">From your L2 account</dt><dd id="send-from"></dd>
-        <dt id="send-recipient-label">To the recipient’s L2 account</dt><dd id="send-recipient"></dd>
-      </dl>
-      <p id="send-check">Check the full address. Tokens stay on L2. There is no pool fee or token approval.</p>
-      <p id="send-method"></p>
-      <p id="send-authorization" class="account-note"></p>
-      <div class="actions">
-        <button id="edit-transfer" class="button light">Edit</button>
-        <button id="confirm-transfer" class="button primary">Sign &amp; send</button>
-      </div>
-    </section>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>
