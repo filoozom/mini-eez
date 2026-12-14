@@ -1,0 +1,37 @@
+{
+  "accounts": {
+    "first": "0x574091A3f3312e039940ADac399f1665d3437365",
+    "second": "0x342039579895956626324533E7f4CABCa1791295",
+    "proxy": "0x0d63e14A92D471152477A689d041b815D82a57b6"
+  },
+  "actions": {
+    "deposit": {
+      "transactionHash": "0x9f78498544b33de693fbf8e4367b364f280b7455ef992bbd7f9257a030ef0fa0",
+      "blockNumber": "0x175313a",
+      "gasUsed": "0x3e66a",
+      "effectiveGasPrice": "0xf4247",
+      "settledRoot": "0x0489d8f317b3acc4e29f9c2d13f5cd03cd78f09cc9d57bb49d8db9a4d3a62ea4"
+    },
+    "transfer": {
+      "transactionHash": "0xcee3e93a3574d4bfca6446c11f781243422dbc86c9ca045553df51ae3ac08966",
+      "blockNumber": "0x175313b",
+      "gasUsed": "0x3dd06",
+      "effectiveGasPrice": "0xf4247",
+      "settledRoot": "0xc56fe2d3182ef4c4f8bf80f2179f20ca72880d68f20caa27c594ce59c56ec37a"
+    },
+    "pay": {
+      "transactionHash": "0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748",
+      "blockNumber": "0x175313c",
+      "gasUsed": "0xe00bb",
+      "effectiveGasPrice": "0xf4247",
+      "settledRoot": "0x545f5d5c61f185150c20d5bd3696a8f97192333abf8e143a82a3666b1ba2ead6"
+    },
+    "topup": {
+      "transactionHash": "0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e",
+      "blockNumber": "0x175313d",
+      "gasUsed": "0x1e7dec",
+      "effectiveGasPrice": "0xf4247",
+      "settledRoot": "0x30dccd7be274b2719231c5500c3fbf4e9114758bdb3572fc3c310468a45c8deb"
+    }
+  }
+}

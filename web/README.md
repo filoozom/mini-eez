@@ -112,6 +112,41 @@ attester remains a trust assumption. **Activity** checks the transaction hash,
 rollup ID, call hash and queue index of every EEZ `ExecutionConsumed` event,
 including the reads. The browser also checks the replayed root against EEZ.
 
+## Finalized Chiado example
+
+These are real transactions on rollup 5. Two fresh browser keys and the deployment
+wallet used one newly deposited test A. The six batches through block 24,457,533
+replay to the same root in the browser and the native follower.
+
+| Block | Action | Result on MinEEZ |
+| --- | --- | --- |
+| [24,457,530](https://gnosis-chiado.blockscout.com/tx/0x9f78498544b33de693fbf8e4367b364f280b7455ef992bbd7f9257a030ef0fa0) | Faucet deposit | First browser receives 1 A. |
+| [24,457,531](https://gnosis-chiado.blockscout.com/tx/0xcee3e93a3574d4bfca6446c11f781243422dbc86c9ca045553df51ae3ac08966) | Ordinary ML-DSA transfer | First browser sends 0.8 A to the wallet proxy before it has code. |
+| [24,457,532](https://gnosis-chiado.blockscout.com/tx/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748) | Wallet payment | The router creates the proxy. The proxy sends 0.05 A back to the first browser. |
+| [24,457,533](https://gnosis-chiado.blockscout.com/tx/0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e) | `topUpPair` | The proxy spends 0.75 A. The recipients finish at 0.5 A each. |
+
+The eight EEZ consumption events in the last receipt appear at log indices
+2, 6, 10, 14, 19, 24, 28 and 32. The first three reads returned 0.75 A, 0.25 A
+and 0 A. The two transfers therefore paid 0.25 A and 0.5 A, exactly the approved
+cap in total. The final reads returned 0.5 A, 0.5 A and 0 A. Both the vault
+inventory and L2 supply stayed at 101 A and 0 B from the deposit through the
+last payment. The pool reserves stayed unchanged.
+
+Run this read-only check from a checkout with Node 22 or later. No wallet, build,
+local node, attester key or private RPC account is required.
+
+```bash
+node web/check-payments.mjs
+```
+
+The [verifier](check-payments.mjs) pins replay to the last example block,
+compares [the recorded hashes and roots](../docs/chiado-payments.json) to
+finalized receipts, and checks the signed cap, router bytecode, EEZ call
+arguments, payment events, historical reserves and vault balances. It uses
+the [Gnosis Chiado archive RPC](https://docs.gnosischain.com/about/networks/chiado).
+Set `MINI_L1_RPC` to select another Chiado archive endpoint. The four transactions
+cost 0.000003424814973537 test xDAI in total, separate from contract deployment.
+
 ## What happens when you click Swap
 
 ```mermaid

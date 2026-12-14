@@ -51,8 +51,8 @@ export function client(endpoint) {
 }
 
 // Pin all reads to one L1 block, including inventory, pool quote and the wallet's smart account.
-export async function snapshot(rpc, d, wallet, intent) {
-  const [chain, head] = await rpc([['eth_chainId',[]],['eth_getBlockByNumber',['latest',false]]])
+export async function snapshot(rpc, d, wallet, intent, tag='latest') {
+  const [chain, head] = await rpc([['eth_chainId',[]],['eth_getBlockByNumber',[tag,false]]])
   if (Number(chain) !== 10200 || d.chainId !== 10200 || !hash(head.hash) || Number(head.number) < d.registrationBlock)
     throw new Error('wrong chain')
   const view = (to,data) => ['eth_call',[{to,data},{blockHash:head.hash}]]
