@@ -36,7 +36,7 @@ pub struct Plan {
 impl Plan {
     /// 'snapshot' is fetched by the server, never taken from a submitted witness.
     pub fn from_snapshot(d: &Deployment, snapshot: &Value, intent: &Value, state: &State) -> Result<Self> {
-        if intent["kind"] == "builder" {
+        if intent["kind"] == "builder" || intent["kind"] == "solidity" {
             let root = as_b256(&snapshot["root"])?;
             ensure!(root_of(state) == root, "State changed. Refresh and retry.");
             let program = Program::parse(d, snapshot, intent)?;
@@ -47,7 +47,7 @@ impl Plan {
                 amount: U256::ZERO,
                 quote: U256::ZERO,
                 root,
-                gateway: as_addr(&d.json["builder"])?,
+                gateway: as_addr(&d.json[if intent["kind"] == "solidity" { "functions" } else { "builder" }])?,
             });
         }
         let amount = U256::from_str_radix(intent["amount"].as_str().context("missing amount")?, 10)?;
@@ -217,18 +217,7 @@ impl Plan {
         const MINT: &str = "mint(address,address,uint256)";
         Ok(match self.action {
             Action::Builder => {
-                let mut entries = Vec::new();
-                for s in &self.program.as_ref().context("missing program")?.steps {
-                    entries.push(match s.op {
-                        0 => continue,
-                        1 => bridge(MINT, s.token, s.amount),
-                        2 => read(s.token, if s.account.is_zero() { self.account } else { s.account }),
-                        3 => pay(s.token, s.account, s.amount),
-                        4 => bridge("burn(address,address,uint256)", s.token, s.amount),
-                        _ => bail!("Unknown step."),
-                    });
-                }
-                entries
+                crate::program::inputs(d, self.account, &self.program.as_ref().context("missing program")?.steps)?
             }
             Action::Deposit => vec![bridge(MINT, a, self.amount)],
             Action::ContractSwap => vec![
@@ -292,12 +281,27 @@ impl Plan {
         Ok(out)
     }
 
-    pub fn encode(&self, batch: Batch) -> Result<Vec<u8>> {
+    pub fn encode(&self, batch: Batch, creation: &Value) -> Result<Vec<u8>> {
         let amount = self.amount;
         Ok(match self.action {
             Action::Builder => {
                 let p = self.program.as_ref().context("missing program")?;
-                mini_codec::deployAndRunCall { batch, nonce: p.nonce, steps: p.steps.clone() }.abi_encode()
+                if let Some(hash) = p.creation_hash {
+                    let code = crate::l1::as_bytes(creation)?;
+                    ensure!(
+                        (1..=8192).contains(&code.len()) && keccak256(&code) == hash,
+                        "The compiled function changed."
+                    );
+                    mini_codec::deployFunctionCall {
+                        batch,
+                        nonce: p.nonce,
+                        creation: code.into(),
+                        steps: p.steps.clone(),
+                    }
+                    .abi_encode()
+                } else {
+                    mini_codec::deployAndRunCall { batch, nonce: p.nonce, steps: p.steps.clone() }.abi_encode()
+                }
             }
             Action::Deposit => mini_codec::postAndDepositCall { batch, recipient: self.account, amount }.abi_encode(),
             Action::ContractSwap => mini_codec::postAndSwapCall {
@@ -341,6 +345,7 @@ fn a_token(d: &Deployment, t: usize) -> Result<Address> {
 
 pub struct Program {
     address: Address,
+    creation_hash: Option<B256>,
     nonce: B256,
     hash: B256,
     steps: Vec<BuilderStep>,
@@ -349,6 +354,13 @@ impl Program {
     fn parse(d: &Deployment, snapshot: &Value, intent: &Value) -> Result<Self> {
         let wallet = as_addr(&snapshot["wallet"])?;
         let nonce = as_b256(&intent["nonce"])?;
+        let creation_hash = if intent["kind"] == "solidity" {
+            let hash = as_b256(&intent["creationHash"])?;
+            ensure!(!hash.is_zero(), "Missing compiled function hash.");
+            Some(hash)
+        } else {
+            None
+        };
         ensure!(!wallet.is_zero() && !nonce.is_zero() && as_addr(&intent["user"])? == wallet, "Wrong wallet or nonce.");
         let rows = intent["steps"].as_array().context("missing steps")?;
         ensure!((1..=8).contains(&rows.len()), "Choose 1 to 8 steps.");
@@ -374,7 +386,7 @@ impl Program {
                     l1[t] -= n;
                     l2[t] += n;
                 }
-                2 => {}
+                2 => ensure!(creation_hash.is_none() || n.is_zero(), "Use a Solidity condition for balance checks."),
                 3 | 4 => {
                     if op == 3 {
                         ensure!(
@@ -399,10 +411,20 @@ impl Program {
         }
         ensure!(l1 == [U256::ZERO; 2] && l2 == l1, "Use all new tokens before finishing.");
         let hash = keccak256(steps.abi_encode());
-        let salt = keccak256((wallet, nonce, hash).abi_encode());
-        let address = as_addr(&d.json["builder"])?.create2(salt, as_b256(&d.json["programInitCodeHash"])?);
+        ensure!(steps.iter().any(|s| s.op != 0), "Include at least one L2 call.");
+        let address = if let Some(creation) = creation_hash {
+            let account = d.function_account(wallet, nonce, creation)?;
+            ensure!(
+                steps.iter().all(|s| s.op != 3 || s.account != account.create(1)),
+                "Cannot pay the function contract."
+            );
+            account
+        } else {
+            let salt = keccak256((wallet, nonce, hash).abi_encode());
+            as_addr(&d.json["builder"])?.create2(salt, as_b256(&d.json["programInitCodeHash"])?)
+        };
         ensure!(steps.iter().all(|s| s.account != address), "Cannot send to the new contract.");
-        Ok(Self { address, nonce, hash, steps })
+        Ok(Self { address, nonce, hash, steps, creation_hash })
     }
     pub fn report(&self, out: &mini_core::BatchOutput) -> Result<Value> {
         let mut entries = out.entries.iter();
@@ -419,6 +441,10 @@ impl Program {
                 reads.push(json!({"index":i,"value":value.to_string()}));
             }
         }
-        Ok(json!({"program":self.address.to_checksum(None),"planHash":self.hash,"reads":reads}))
+        let sol = self.creation_hash.is_some();
+        let program = if sol { self.address.create(1) } else { self.address };
+        Ok(
+            json!({"program":program.to_checksum(None),"account":self.address.to_checksum(None),"planHash":self.hash,"reads":reads}),
+        )
     }
 }

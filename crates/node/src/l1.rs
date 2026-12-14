@@ -288,6 +288,15 @@ impl Deployment {
                 bail!("invalid payments deployment");
             }
         }
+        if j.get("functions").is_some() || j.get("functionAccountInitCodeHash").is_some() {
+            let factory = a("functions")?;
+            if factory.is_zero()
+                || h("functionAccountInitCodeHash")?.is_zero()
+                || ["gateway", "payments", "builder"].iter().any(|key| a(key).ok() == Some(factory))
+            {
+                bail!("invalid function factory deployment");
+            }
+        }
         Ok(Deployment { json: j.clone(), ..d })
     }
 
@@ -297,7 +306,15 @@ impl Deployment {
     }
 
     pub fn is_gateway(&self, address: Address) -> bool {
-        ["gateway", "payments", "builder"].iter().any(|key| as_addr(&self.json[*key]).ok() == Some(address))
+        ["gateway", "payments", "builder", "functions"]
+            .iter()
+            .any(|key| as_addr(&self.json[*key]).ok() == Some(address))
+    }
+
+    pub fn function_account(&self, wallet: Address, nonce: B256, creation: B256) -> Result<Address> {
+        use mini_codec::{SolValue, keccak256};
+        let salt = keccak256((wallet, nonce, creation).abi_encode());
+        Ok(as_addr(&self.json["functions"])?.create2(salt, as_b256(&self.json["functionAccountInitCodeHash"])?))
     }
 
     /// The wallet-controlled CREATE2 account. This is separate from EEZ's L1 proxy

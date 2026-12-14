@@ -9,6 +9,7 @@ mod l1;
 mod node;
 #[cfg(test)]
 mod offline;
+mod program;
 mod server;
 mod sim;
 

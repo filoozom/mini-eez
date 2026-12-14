@@ -114,6 +114,8 @@ sol! {
     struct BuilderStep { uint8 op; address token; address account; uint256 amount; }
     function deployAndRun(ProofSystemBatchPerVerificationEntries batch, bytes32 nonce, BuilderStep[] steps) external returns(address);
     event ProgramExecuted(address indexed wallet, address indexed program, bytes32 indexed nonce, BuilderStep[] steps);
+    function deployFunction(ProofSystemBatchPerVerificationEntries batch, bytes32 nonce, bytes creation, BuilderStep[] steps) external returns(address);
+    event FunctionExecuted(address indexed wallet, address indexed program, bytes32 indexed nonce, address account, bytes32 creationHash, bytes32 runtimeHash, BuilderStep[] steps);
     event BrowserBatch(address indexed wallet, bytes post, bytes32 settledRoot);
 
     /// `EEZ.executeL2Txs(rollupId)`.

@@ -2,11 +2,12 @@
 // cannot forward arbitrary RPC, accept a caller's deployment or sign an arbitrary digest.
 const topic = '0xdde7ee78c68677e0267cd245020f3c334b842c9b03a282260e162b1310732a93'
 const executed = '0xc5c2f776f28b49f033ae85d2587d9482f37236c6f58e5ef2d08ab62927b8a486'
+const functionExecuted = '0x13117df1bfa4031c50e736b6a42314ca762d41a74c700783dfa2651c18f32ce0'
 const consumed = '0xa17dc82da628b280737819918ee433b966773121ff974c081d8cbac4c6199d7d'
 const word = n => BigInt(n).toString(16).padStart(64, '0')
 const quantity = n => '0x' + BigInt(n).toString(16)
-const addr = s => /^0x[0-9a-f]{40}$/i.test(s)
-const hash = s => /^0x[0-9a-f]{64}$/i.test(s)
+const addr = s => typeof s === 'string' && /^0x[0-9a-f]{40}$/i.test(s)
+const hash = s => typeof s === 'string' && /^0x[0-9a-f]{64}$/i.test(s)
 const decimal = s => typeof s === 'string' && /^[1-9][0-9]{0,24}$/.test(s) && BigInt(s) <= 10n ** 24n
 
 function reply(data, status=200) {
@@ -82,11 +83,15 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
   }
   if (!intent) {
     const ranges = []
+    const gateways = [d.gateway,d.payments,d.builder,d.functions].filter(Boolean)
+    const factories = new Map()
+    if (d.builder) factories.set(d.builder.toLowerCase(),executed)
+    if (d.functions) factories.set(d.functions.toLowerCase(),functionExecuted)
+    const topics = factories.size ? [topic,...factories.values()] : topic
     for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
       const to = Math.min(from + 4999,data.l1Block)
       const blocks = {fromBlock:quantity(from),toBlock:quantity(to)}
-      const gateways = [d.gateway,d.payments,d.builder].filter(Boolean)
-      ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[d.builder ? [topic,executed]:topic]}]],
+      ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[topics]}]],
         ['eth_getLogs',[{...blocks,address:d.eez,topics:[consumed,null,'0x'+word(d.rollupId)]}]])
     }
     const logs = [], byTx = new Map(), programs = new Map()
@@ -95,8 +100,12 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
       for (const [j,page] of pages.entries()) {
         if (j % 2 === 0) {
           for (const log of page) {
-            if (log.topics[0]===executed && log.address.toLowerCase()===d.builder?.toLowerCase()) programs.set(log.transactionHash,log)
-            else logs.push(log)
+            if (log.topics[0]===topic) logs.push(log)
+            else {
+              if (!log.topics[0] || log.topics[0]!==factories.get(log.address.toLowerCase()) || programs.has(log.transactionHash))
+                throw new Error('Unexpected deployment event.')
+              programs.set(log.transactionHash,log)
+            }
           }
         }
         else for (const log of page) {
@@ -108,8 +117,13 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
     // Include the actual EEZ execution evidence. Replay checks each event against its entry.
     for (const log of logs) {
       log.consumed = byTx.get(log.transactionHash) || []
-      if (log.address.toLowerCase()===d.builder?.toLowerCase()) log.program=programs.get(log.transactionHash)
+      if (factories.has(log.address.toLowerCase())) {
+        log.program=programs.get(log.transactionHash)
+        if (!log.program) throw new Error('Missing deployment event.')
+        programs.delete(log.transactionHash)
+      }
     }
+    if (programs.size) throw new Error('Missing gateway event.')
     data.logs = logs.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber))
   }
   const [check] = await rpc([['eth_getBlockByNumber',[head.number,false]]])
@@ -157,10 +171,15 @@ export async function handle(request, deployment, rpc, sign) {
     let body
     try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
     const {witness,intent} = body || {}
-    if (!wallet || (intent?.kind==='builder' ? !deployment.builder || !Array.isArray(intent.steps) || !hash(intent.nonce) : !decimal(intent?.amount)) || !addr(intent?.user) ||
-        !['deposit','fund','swap','demo','transfer','pay','topup','builder','release','return'].includes(intent?.kind) || typeof witness !== 'string' ||
+    const program = ['builder','solidity'].includes(intent?.kind)
+    if (!wallet || !addr(intent?.user) || (!program && !decimal(intent.amount)) ||
+        !['deposit','fund','swap','demo','transfer','pay','topup','builder','solidity','release','return'].includes(intent?.kind) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
+    if (program && (intent.user.toLowerCase()!==wallet.toLowerCase() || !hash(intent.nonce) ||
+        !Array.isArray(intent.steps) || !intent.steps.length || intent.steps.length>8 ||
+        (intent.kind==='solidity' ? !deployment.functions || !hash(intent.creationHash) : !deployment.builder)))
+      return reply({error:'Invalid contract or calls.'},400)
     if (['pay','topup'].includes(intent.kind) && (!deployment.payments || (intent.kind === 'topup' && !addr(intent.second))))
       return reply({error:'Invalid wallet payment.'},400)
     if (['transfer','pay','topup'].includes(intent.kind) && (!['A','B'].includes(intent.token) ||

@@ -201,13 +201,23 @@ impl Follower {
         }
         ensure!(as_u64(&receipt["status"])? == 1, "post log belongs to failed transaction");
         let mut via = None;
+        let mut gateway_log = None;
+        let mut program_log = None;
         let mut skipped = BTreeSet::new();
         for l in receipt["logs"].as_array().context("post logs missing")? {
             let (topics, data) = log_parts(l)?;
             let address = as_addr(&l["address"])?;
             if self.d.is_gateway(address) && topics.first() == Some(&mini_codec::BROWSER_BATCH_TOPIC) {
                 ensure!(via.is_none(), "multiple gateway posts for this rollup");
+                gateway_log = Some(l);
                 via = Some((address, mini_codec::decode_browser_batch(&topics, &data).map_err(cdc)?));
+            }
+            if crate::program::factory(&self.d, address) {
+                use mini_codec::{FunctionExecuted, ProgramExecuted, SolEvent};
+                if matches!(topics.first(), Some(t) if *t == ProgramExecuted::SIGNATURE_HASH || *t == FunctionExecuted::SIGNATURE_HASH)
+                {
+                    ensure!(program_log.replace(l).is_none(), "duplicate factory event");
+                }
             }
             if address == self.d.eez && topics.first() == Some(&mini_codec::L2TX_SKIPPED_TOPIC) {
                 skipped
@@ -266,6 +276,16 @@ impl Follower {
                 crate::explain::posted(&self.state, &self.d, poster, &batch, &effective, &consumers)?;
             if let Some((_, event)) = &via {
                 report["wallet"] = json!(event.wallet);
+                if crate::program::factory(&self.d, poster) {
+                    crate::program::annotate(
+                        &self.d,
+                        gateway_log.context("missing gateway event")?,
+                        program_log.context("missing program event")?,
+                        event.wallet,
+                        cd,
+                        &mut report,
+                    )?;
+                }
             }
             report["block"] = json!(n);
             report["blockHash"] = json!(bh);

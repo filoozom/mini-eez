@@ -40,6 +40,12 @@ pub fn request(req: Value) -> Result<Value> {
             return Ok(data);
         }
         let session = current.as_ref().context("refresh the wallet first")?;
+        if req["action"] == "discoverFunction" {
+            return crate::function::discover(&session.d, &session.state, &req);
+        }
+        if req["action"] == "codeHash" {
+            return Ok(json!(mini_codec::keccak256(as_bytes(&req["code"])?)));
+        }
         if req["action"] == "checkKey" {
             let signer = session.signer.as_ref().context("Connect a wallet to check the L2 key.")?;
             ensure!(signer.check_key(), "The local ML-DSA key failed verification.");
@@ -146,34 +152,8 @@ impl Session {
             for (i, event) in consumed.iter().enumerate() {
                 trace["entries"][out.immediate_count + i]["consumptionLog"] = json!(as_u64(&event["logIndex"])?);
             }
-            if as_addr(&d.json["builder"]).ok() == Some(gateway) {
-                use mini_codec::{ProgramExecuted, SolEvent, SolValue, keccak256};
-                let l = &log["program"];
-                ensure!(
-                    l["address"] == log["address"]
-                        && l["transactionHash"] == log["transactionHash"]
-                        && l["blockHash"] == log["blockHash"]
-                        && as_u64(&l["logIndex"])? < as_u64(&log["logIndex"])?
-                        && l["removed"] != true,
-                    "Missing factory event."
-                );
-                let topics = l["topics"]
-                    .as_array()
-                    .context("missing program topics")?
-                    .iter()
-                    .map(as_b256)
-                    .collect::<Result<Vec<_>>>()?;
-                let e = ProgramExecuted::decode_raw_log(topics, &as_bytes(&l["data"])?)?;
-                let hash = keccak256(e.steps.abi_encode());
-                let salt = keccak256((e.wallet, e.nonce, hash).abi_encode());
-                ensure!(
-                    e.wallet == event.wallet
-                        && e.program == gateway.create2(salt, as_b256(&d.json["programInitCodeHash"])?),
-                    "Wrong program."
-                );
-                trace["program"] = json!(e.program.to_checksum(None));
-                trace["planHash"] = json!(hash);
-                trace["plan"]=json!(e.steps.iter().map(|s|json!({"op":s.op,"token":if as_addr(&d.json["tokenA"]).ok()==Some(s.token){"A"}else{"B"},"amount":s.amount.to_string(),"account":s.account})).collect::<Vec<_>>());
+            if crate::program::factory(d, gateway) {
+                crate::program::annotate(d, log, &log["program"], event.wallet, &b.callData, &mut trace)?;
             }
             trace["wallet"] = json!(event.wallet);
             trace["post"] = json!(post);
@@ -252,6 +232,8 @@ impl Session {
         // Recover the configured attester over our own digest before asking the wallet to post.
         let (report, _) = explain::posted(&self.state, d, p.gateway, &b, &vec![false; b.entries.len()], &consumers)?;
         ensure!(report["publicInputsHash"] == req["digest"], "attestation mismatch");
-        Ok(json!({"to":p.gateway,"data":hex::encode_prefixed(p.encode(b)?),"root":root_of(&out.post_state)}))
+        Ok(
+            json!({"to":p.gateway,"data":hex::encode_prefixed(p.encode(b,&req["creation"])?),"root":root_of(&out.post_state)}),
+        )
     }
 }

@@ -93,6 +93,26 @@ pub fn deployment(rpc: &Rpc, d: &Deployment) -> Result<Value> {
             checks.push((payments, sig, vec![], expected));
         }
     }
+    for (name, init, getter) in [
+        ("builder", "programInitCodeHash", "programInitCodeHash()"),
+        ("functions", "functionAccountInitCodeHash", "functionAccountInitCodeHash()"),
+    ] {
+        if let Some(field) = d.json.get(name) {
+            let factory = as_addr(field)?;
+            for (sig, expected) in [
+                ("eez()", word_addr(d.eez)),
+                ("rid()", rid),
+                ("ledger()", word_addr(d.ledger_proxy)),
+                ("vault()", word_addr(d.vault)),
+                ("tokenA()", word_addr(a)),
+                ("tokenB()", word_addr(b)),
+                ("proofSystem()", word_addr(d.proof_system)),
+                (getter, as_b256(&d.json[init])?.0),
+            ] {
+                checks.push((factory, sig, vec![], expected));
+            }
+        }
+    }
     // Keep requests small enough for public providers. Every getter reads the same block.
     for group in checks.chunks(8) {
         let calls: Vec<_> = group

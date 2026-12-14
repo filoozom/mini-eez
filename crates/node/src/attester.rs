@@ -5,6 +5,7 @@
 mod calls;
 mod gateway;
 mod l1;
+mod program;
 mod wasm_io;
 
 use alloy_primitives::{B256, hex};

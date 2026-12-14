@@ -6,10 +6,12 @@ mod calls;
 mod check;
 mod explain;
 mod follower;
+mod function;
 mod gateway;
 mod l1;
 mod live;
 mod node;
+mod program;
 mod sim;
 mod wasm_io;
 
