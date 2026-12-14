@@ -28,7 +28,7 @@ let submissions = 0
 const provider = {async request({method,params}) {
   if (['eth_requestAccounts','eth_accounts'].includes(method)) return [wallet]
   if (method === 'eth_sendTransaction') {
-    assert.equal(params[0].to.toLowerCase(),d.gateway.toLowerCase())
+    assert.ok([d.gateway,d.payments].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
     assert.equal(params[0].from,wallet)
     assert.equal(params[0].value,'0x0')
     submissions++
@@ -164,7 +164,7 @@ const to = receiving.user.address
 assert.notEqual(to,second.user.address)
 assert.equal(receiving.demo.address,second.demo.address)
 const flipCase = to.slice(2).replace(/[a-f]/i,c=>c===c.toLowerCase()?c.toUpperCase():c.toLowerCase())
-for (const invalid of ['0x1234','0x'+'00'.repeat(20),wallet,user,second.user.address,second.demo.address,
+for (const invalid of ['0x1234','0x'+'00'.repeat(20),second.user.address,second.demo.address,
     d.gateway,d.tokenA,d.eez,'0x'+flipCase])
   await assert.rejects(session.reviewTransfer(unit,'A',invalid))
 for (const invalid of [0n,-1n,BigInt(second.user.a)+1n,10n**24n+1n])
@@ -200,3 +200,78 @@ for (const [symbol,n] of [['A',7n*unit],['B',unit/2n]]) {
 await assert.rejects(session.post('transfer',unit,()=>{},payment),/changed/)
 assert.equal(submissions,6)
 console.log('PASS  A and B transferred to another profile with the same wallet, vault and pool unchanged')
+
+// An ordinary Transfer credits a deterministic L2 address before any L1 account code exists.
+const proxy = state.proxy.address
+const code = address=>rpc('eth_getCode',[address,'latest'])
+assert.equal(await code(proxy),'0x')
+assert.notEqual(proxy.toLowerCase(),wallet.toLowerCase())
+assert.notEqual(proxy,state.demo.address)
+assert.notEqual(proxy,(await session.reviewTransfer(unit,'A',user)).to)
+const prior = state
+const inbound = await session.reviewTransfer(20n*unit,'A',wallet)
+assert.equal(inbound.to,proxy)
+assert.equal(inbound.owner.toLowerCase(),wallet)
+assert.equal(inbound.kind,'transfer')
+state = await session.post('transfer',20n*unit,()=>{},inbound)
+assert.equal(await code(proxy),'0x')
+assert.equal(BigInt(state.proxy.a),20n*unit)
+assert.equal(BigInt(prior.user.a)-BigInt(state.user.a),20n*unit)
+assert.deepEqual(state.batches.at(-1).entries[0].steps.map(s=>s.op),['Transfer'])
+assert.equal((await recipient.refresh()).proxy.address,proxy)
+assert.equal((await recipient.refresh()).proxy.a,state.proxy.a)
+const from = {from:'proxy'}
+await assert.rejects(session.reviewTransfer(unit,'A',wallet,from),/different/)
+await assert.rejects(session.reviewTransfer(21n*unit,'A',to,from),/Insufficient/)
+const back = await session.reviewTransfer(3n*unit,'A',state.user.address,from)
+assert.equal(back.kind,'pay')
+const proxyWitness = run({action:'build',intent:back,snapshot:{root:state.root,wallet,demo:state.demo.address}}).witness
+assert.equal((await send({intent:back,witness:proxyWitness})).status,200)
+assert.equal((await send({intent:{...back,user:state.user.address},witness:proxyWitness})).status,422)
+state = await session.post('pay',3n*unit,()=>{},back)
+assert.notEqual(await code(proxy),'0x')
+assert.equal(BigInt(state.proxy.a),17n*unit)
+assert.equal(BigInt(prior.user.a)-BigInt(state.user.a),17n*unit)
+const sent = state.batches.at(-1).entries[0].steps[0].call
+assert.equal(sent.source.toLowerCase(),proxy.toLowerCase())
+assert.equal(sent.method,'transfer(address,address,uint256)')
+assert.deepEqual(state.inventory,prior.inventory)
+assert.deepEqual(state.pool,prior.pool)
+console.log('PASS  Plain L2 transfer to the wallet proxy and a wallet-authorized return through the ledger')
+
+const otherRun = runtime(new WebAssembly.Module(readFileSync(new URL('dist/mini.wasm',import.meta.url))))
+const fresh = networkSession({...d,localTest:true},otherRun,
+  {origin,provider,seed:'0x'+'33'.repeat(32),headers:{Origin:origin}})
+const next = await fresh.connect()
+const pair = {from:'proxy',second:next.user.address}
+await assert.rejects(session.reviewTransfer(11n*unit,'A',to,{...pair,second:to}),/different recipients/)
+await assert.rejects(session.reviewTransfer(7n*unit,'A',to,pair),/below the target/)
+await assert.rejects(session.reviewTransfer(13n*unit,'A',to,pair),/Insufficient/)
+const top = await session.reviewTransfer(11n*unit,'A',to,pair)
+assert.equal(top.kind,'topup')
+assert.equal(BigInt(top.firstAmount),4n*unit)
+assert.equal(BigInt(top.secondAmount),11n*unit)
+assert.equal(BigInt(top.maxSpend),15n*unit)
+const topWitness = run({action:'build',intent:top,snapshot:{root:state.root,wallet,demo:state.demo.address}}).witness
+for (const change of [{second:to},{token:'B'},{to:next.user.address,second:to},{amount:String(10n*unit)},
+  {maxSpend:String(20n*unit)},{firstAmount:'1'},{secondOwner:wallet}])
+  assert.equal((await send({intent:{...top,...change},witness:topWitness})).status,422)
+const hijack = await fetch(origin+'/api/attest?wallet='+user,{method:'POST',
+  headers:{Origin:origin,'Content-Type':'application/json','X-EEZ-Mini':'1'},
+  body:JSON.stringify({intent:top,witness:topWitness})})
+assert.equal(hijack.status,422)
+state = await session.post('topup',11n*unit,()=>{},top)
+assert.equal(BigInt(state.proxy.a),2n*unit)
+assert.equal(BigInt((await recipient.refresh()).user.a),11n*unit)
+assert.equal(BigInt((await fresh.refresh()).user.a),11n*unit)
+assert.deepEqual(state.inventory,prior.inventory)
+assert.deepEqual(state.pool,prior.pool)
+const batch = state.batches.at(-1)
+assert.equal(batch.entries.length,8)
+assert.equal(batch.poster.toLowerCase(),d.payments.toLowerCase())
+assert.ok(batch.entries.every((e,i)=>e.consumer===batch.post && e.effective && e.success &&
+  e.steps[0].call.source.toLowerCase()===proxy.toLowerCase() &&
+  e.steps[0].call.method.startsWith(i===3 || i===4 ? 'transfer(' : 'balanceOf(')))
+assert.deepEqual(batch.entries.map(e=>BigInt(e.steps[0].call.result)),[17n*unit,7n*unit,0n,1n,1n,11n*unit,11n*unit,2n*unit])
+assert.equal(submissions,9)
+console.log('PASS  Wallet spent 15 A to bring 7 A and 0 A to 11 A each in one transaction, eight EEZ calls')

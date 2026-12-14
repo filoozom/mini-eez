@@ -69,7 +69,7 @@ const provider = {async request({method,params}) {
   if (method==='eth_getTransactionReceipt') return local(method,params)
   assert(['eth_chainId','eth_call','eth_sendTransaction'].includes(method))
   if (method === 'eth_sendTransaction') {
-    assert.equal(params[0].to.toLowerCase(),d.gateway.toLowerCase())
+    assert.ok([d.gateway,d.payments].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
     assert.equal(params[0].from,wallet)
     assert.equal(params[0].value,'0x0')
     const gas = BigInt(await local('eth_estimateGas',params))
@@ -80,6 +80,21 @@ const provider = {async request({method,params}) {
 }}
 await local('anvil_setBalance',[wallet,'0xde0b6b3a7640000'])
 await local('anvil_impersonateAccount',[wallet])
+// This fork is pinned to the original gateway deployment. Deploy the companion
+// contract normally into the fork, and use its actual init code hash.
+const artifact = JSON.parse(readFileSync(new URL('../contracts/out/MiniPayments.sol/MiniPayments.json',import.meta.url)))
+const create = await call('eth_sendTransaction',[{from:wallet,gas:'0x500000',
+  data:artifact.bytecode.object+d.gateway.slice(2).padStart(64,'0')}])
+let creation
+for (let i=0; i<120 && !creation; i++) {
+  creation = await local('eth_getTransactionReceipt',[create])
+  if (!creation) await new Promise(resolve=>setTimeout(resolve,250))
+}
+assert.ok(creation,'Payments deployment receipt missing on fork')
+assert.equal(Number(creation.status),1)
+d.payments = creation.contractAddress
+d.accountInitCodeHash = await call('eth_call',[{to:d.payments,data:'0x5b3fb82f'},'latest'])
+console.log('PASS  Fork payments',d.payments,d.accountInitCodeHash)
 const seed = random(32)
 const options = {origin,headers:{Origin:origin},provider,seed}
 const session = networkSession(d,run,options)
@@ -122,12 +137,37 @@ try {
     assert.equal(batch.entries[0].steps[0].op,'Transfer')
     console.log('PASS  Fork L2 transfer of',token,'gas',batch.gasUsed,'· sender and recipient agree')
   }
-  assert.equal(posts.length,6)
+  const prior = state
+  for (const [token,n] of [['A',20n*unit],['B',unit]]) {
+    const credit = await session.reviewTransfer(n,token,wallet)
+    assert.equal(credit.to,state.proxy.address)
+    state = await session.post(credit.kind,n,()=>{},credit)
+    assert.equal(BigInt(state.proxy[token.toLowerCase()]),n)
+  }
+  const back = await session.reviewTransfer(unit,'B',state.user.address,{from:'proxy'})
+  state = await session.post(back.kind,unit,()=>{},back)
+  assert.equal(state.proxy.b,'0')
+  assert.equal(state.user.b,prior.user.b)
+  const fresh = networkSession(d,runtime(module('dist/mini.wasm')),{...options,seed:random(32)})
+  const second = (await fresh.connect()).user.address
+  const top = await session.reviewTransfer(11n*unit,'A',initial.user.address,{from:'proxy',second})
+  state = await session.post(top.kind,11n*unit,()=>{},top)
+  const batch = state.batches.at(-1)
+  assert.equal(batch.entries.length,8)
+  assert.ok(batch.entries.every(e=>e.effective && e.success && e.consumer===batch.post))
+  assert.equal(BigInt(state.proxy.a),5n*unit)
+  assert.equal(BigInt((await receiver.refresh()).user.a),11n*unit)
+  assert.equal(BigInt((await fresh.refresh()).user.a),11n*unit)
+  assert.deepEqual(state.inventory,prior.inventory)
+  assert.deepEqual(state.pool,prior.pool)
+  assert.equal(posts.length,10)
+  console.log('PASS  Fork proxy transfers and eight synchronous ledger calls · multicall gas',batch.gasUsed)
   const replay = networkSession(d,runtime(module('dist/mini.wasm')),options)
   const recovered = await replay.connect()
   assert.equal(recovered.root,state.root)
   assert.deepEqual(recovered.user,state.user)
   assert.deepEqual(recovered.demo,state.demo)
+  assert.deepEqual(recovered.proxy,state.proxy)
   console.log('PASS  Fresh WASM instance replayed all gateway events · final root',state.root)
 } finally {
   await local('anvil_stopImpersonatingAccount',[wallet])

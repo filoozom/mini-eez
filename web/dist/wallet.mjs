@@ -3,6 +3,8 @@ import {quote} from './ui.mjs'
 const address = x => /^0x[0-9a-f]{40}$/i.test(x)
 const sleep = n => new Promise(resolve => setTimeout(resolve, n))
 const hex = data => '0x' + Array.from(data, b => b.toString(16).padStart(2,'0')).join('')
+const payment = kind => kind === 'pay' || kind === 'topup'
+const sending = kind => kind === 'transfer' || payment(kind)
 
 export function networkSession(deployment, run, options={}) {
   const origin = options.origin || location.origin
@@ -43,7 +45,7 @@ export function networkSession(deployment, run, options={}) {
   function restore() {
     try {
       const saved = JSON.parse(globalThis.sessionStorage?.getItem(pendingKey()) || 'null')
-      if (saved && ['deposit','fund','swap','demo','transfer'].includes(saved.kind) &&
+      if (saved && (['deposit','fund','proxyFund','swap','demo'].includes(saved.kind) || sending(saved.kind)) &&
           /^[1-9]\d{0,24}$/.test(saved.amount) && BigInt(saved.amount) <= 10n**24n &&
           [saved.hash,saved.expected].every(s => /^0x[\da-f]{64}$/i.test(s))) return saved
     } catch { /* Ignore invalid or unavailable tab storage. */ }
@@ -115,6 +117,7 @@ export function networkSession(deployment, run, options={}) {
 
   async function refresh() {
     const latest = await api('state')
+    if (wallet && latest.wallet?.toLowerCase() !== wallet.toLowerCase()) throw new Error('Wallet snapshot mismatch.')
     const data = await run({action:'live',snapshot:latest,deployment,seed})
     snapshot = latest
     state = {...data,readOnly:latest.readOnly===true,localTest:Boolean(deployment.localTest),registrationBlock:deployment.registrationBlock,
@@ -156,21 +159,43 @@ export function networkSession(deployment, run, options={}) {
     throw new Error('Still waiting for the receipt. Check the pending transaction again before submitting another.')
   }
 
-  // Return the normalized, immutable intent used for the confirmation screen. This
-  // check stays local and does not sign, even when the recipient has no history.
-  async function reviewTransfer(amount, token, to) {
-    requireSavedKey()
-    if (pending || state?.readOnly || !state?.user) throw new Error('Sending is unavailable right now.')
+  // Known wallet addresses resolve to their spending account. Verify the CREATE2
+  // calculation against the router through the connected wallet's own RPC as well.
+  async function recipient(to, useWallet) {
     if (!address(to)) throw new Error('Paste a full MinEEZ L2 address (0x and 40 hex digits).')
-    if (wallet.toLowerCase() === to.toLowerCase() || state.batches.some(b=>b.wallet.toLowerCase() === to.toLowerCase()))
-      throw new Error('This is a Chiado wallet address. Copy the recipient’s MinEEZ L2 address.')
+    const same = a => a?.toLowerCase() === to.toLowerCase()
+    if (!useWallet && !same(wallet) && !state.batches.some(b=>same(b.wallet))) return {to}
+    if (!deployment.payments) throw new Error('Wallet proxies are unavailable on this deployment. Use a MinEEZ L2 address.')
+    if (same(state.user.address) || same(state.proxy?.address) || same(state.demo.address))
+      throw new Error('This is a MinEEZ account. Choose a MinEEZ address as the destination.')
+    const resolved = await run({action:'walletAccount',owner:to})
+    const result = await rpc('eth_call',[{to:deployment.payments,data:'0x7ce38c39'+to.slice(2).padStart(64,'0')},'latest'])
+    if (!/^0x[0-9a-f]{64}$/i.test(result) || BigInt(result) !== BigInt(resolved.to))
+      throw new Error('Wallet proxy mismatch. Check the Chiado network and refresh.')
+    return resolved
+  }
+
+  // Review uses reads only. A transaction signature is requested after confirmation.
+  async function reviewTransfer(amount, token, to, options={}) {
+    const from = options.from || 'user'
+    if (from === 'user') requireSavedKey()
+    if (!['user','proxy'].includes(from) || pending || state?.readOnly || !state?.[from])
+      throw new Error('Sending is unavailable right now.')
+    const pair = options.second !== undefined
+    if (pair && from !== 'proxy') throw new Error('Use your Chiado wallet proxy for top-ups.')
+    const kind = pair ? 'topup' : from === 'proxy' ? 'pay' : 'transfer'
+    const user = state[from].address
+    const root = state.root
     if (!['A','B'].includes(token)) throw new Error('Choose token A or B.')
     if (!amount || amount <= 0n || amount > 10n**24n)
       throw new Error('Enter a positive amount up to 1,000,000 with at most 18 decimals.')
-    if (amount > BigInt(state.user[token.toLowerCase()])) throw new Error('Insufficient token ' + token + ' balance.')
-    const intent = {kind:'transfer',user:state.user.address,root:state.root,amount:String(amount),token,to}
-    const checked = await run({action:'reviewTransfer',intent,snapshot:{root:state.root,demo:snapshot.demo}})
-    return Object.freeze({...intent,to:checked.to})
+    if (!pair && amount > BigInt(state[from][token.toLowerCase()])) throw new Error('Insufficient token ' + token + ' balance.')
+    const first = await recipient(to,options.wallet)
+    const second = pair ? await recipient(options.second,options.secondWallet) : null
+    const intent = {kind,user,root,amount:String(amount),token,to:first.to,...(pair && {second:second.to})}
+    const checked = await run({action:'reviewTransfer',intent,snapshot:{root,demo:snapshot.demo,wallet}})
+    if (root !== state?.root || user !== state[from]?.address) throw new Error('Account changed. Review again.')
+    return Object.freeze({...intent,...checked,owner:first.owner,secondOwner:second?.owner})
   }
 
   async function post(kind, amount, progress, transfer) {
@@ -185,20 +210,24 @@ export function networkSession(deployment, run, options={}) {
       throw new Error('The active signer does not match this rollup.')
     const root = await ensureWallet()
     if (root !== state.root) throw new Error('Rollup state changed. Refresh balances first.')
-    if (!['fund','demo'].includes(kind)) requireSavedKey()
-    if (kind === 'transfer' && (transfer?.kind !== kind || transfer.user !== state.user.address ||
+    const walletProxy = payment(kind) || kind === 'proxyFund'
+    if (!['fund','demo'].includes(kind) && !walletProxy) requireSavedKey()
+    const from = walletProxy ? state.proxy : state.user
+    if (sending(kind) && (transfer?.kind !== kind || !from || transfer.user !== from.address ||
         transfer.amount !== String(amount) || transfer.root !== root))
       throw new Error('Account or balance changed. Review the transfer again.')
-    const intent = kind === 'transfer' ? transfer : {
-      kind,amount:String(amount),root,user:state.user.address,quote:quote(amount,state.pool).toString()
+    const intent = sending(kind) ? transfer : {
+      kind:kind === 'proxyFund' ? 'deposit' : kind,amount:String(amount),root,user:from.address,
+      quote:quote(amount,state.pool).toString()
     }
-    const request = {intent,snapshot:{root,demo:snapshot.demo,quote:intent.quote}}
+    const request = {intent,snapshot:{root,wallet,demo:snapshot.demo,quote:intent.quote}}
     progress('Building the batch and witness in your browser.')
     const {witness} = await run({action:'build',...request})
     progress('Checking the witness with the test attester.')
     const {proof,digest} = await api('attest',{intent,witness})
     const tx = await run({action:'finish',...request,witness,proof,digest})
-    if (tx.to.toLowerCase() !== deployment.gateway.toLowerCase()) throw new Error('Unexpected transaction destination.')
+    const destination = payment(kind) ? deployment.payments : deployment.gateway
+    if (tx.to.toLowerCase() !== destination?.toLowerCase()) throw new Error('Unexpected transaction destination.')
     const params = {from:wallet,to:tx.to,data:tx.data,value:'0x0'}
     // Simulate the final signed EEZ post plus consumption via the wallet's RPC before approval.
     progress('Simulating the wallet call against the current L1 state.')

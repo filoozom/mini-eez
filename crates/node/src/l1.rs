@@ -255,12 +255,31 @@ impl Deployment {
                 bail!("{field} in deployments.json != computed {computed}");
             }
         }
+        if j.get("payments").is_some() || j.get("accountInitCodeHash").is_some() {
+            let payments = a("payments")?;
+            if payments.is_zero() || payments == a("gateway")? || h("accountInitCodeHash")?.is_zero() {
+                bail!("invalid payments deployment");
+            }
+        }
         Ok(Deployment { json: j.clone(), ..d })
     }
 
     /// Proxy (on L1) of an L2 address of this rollup.
     pub fn proxy_of(&self, l2: mini_stf::Address) -> Address {
         mini_codec::proxy_address(self.eez, Address::from(l2.0), self.rollup_id, self.init_code_hash)
+    }
+
+    pub fn is_gateway(&self, address: Address) -> bool {
+        ["gateway", "payments"].iter().any(|key| as_addr(&self.json[*key]).ok() == Some(address))
+    }
+
+    /// The wallet-controlled CREATE2 account. This is separate from EEZ's L1 proxy
+    /// for an L2 caller and from the original swap-only L1Demo account.
+    #[cfg(target_os = "wasi")]
+    pub fn wallet_account(&self, owner: Address) -> Result<Address> {
+        let router = as_addr(&self.json["payments"]).context("wallet payments are not deployed")?;
+        let salt = B256::left_padding_from(owner.as_slice());
+        Ok(router.create2(salt, as_b256(&self.json["accountInitCodeHash"])?))
     }
 
     pub fn genesis(&self) -> mini_stf::State {

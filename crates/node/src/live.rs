@@ -45,12 +45,20 @@ pub fn request(req: Value) -> Result<Value> {
             ensure!(signer.check_key(), "The local ML-DSA key failed verification.");
             return Ok(json!({"address":to_l1(signer.address()).to_checksum(None)}));
         }
-        let plan = Plan::from_snapshot(&session.d, &req["snapshot"], &req["intent"])?;
-        ensure!(plan.root == root_of(&session.state), "Refresh the balances before signing.");
+        if req["action"] == "walletAccount" {
+            let owner = gateway::checked_address(&req["owner"])?;
+            let d = &session.d;
+            ensure!(
+                !d.json.as_object().context("missing deployment")?.values().any(|v| as_addr(v).ok() == Some(owner)),
+                "Enter a wallet, not a deployment address."
+            );
+            return Ok(json!({"owner":owner.to_checksum(None),"to":d.wallet_account(owner)?.to_checksum(None)}));
+        }
+        let plan = Plan::from_snapshot(&session.d, &req["snapshot"], &req["intent"], &session.state)?;
         match req["action"].as_str() {
             Some("reviewTransfer") => {
                 let signer = session.signer.as_ref().context("connect wallet")?;
-                Ok(json!({"to":plan.review_transfer(signer)?.to_checksum(None)}))
+                plan.review_transfer(signer)
             }
             Some("build") => session.build(&plan),
             Some("finish") => session.finish(&plan, &req),
@@ -62,16 +70,16 @@ pub fn request(req: Value) -> Result<Value> {
 impl Session {
     fn sync(&mut self, snapshot: &Value) -> Result<Value> {
         let d = &self.d;
-        let gateway = as_addr(&d.json["gateway"])?;
         let mut batches = vec![];
         let mut previous = d.registration_block.saturating_sub(1);
         for log in snapshot["logs"].as_array().context("gateway events missing")? {
             let block = as_u64(&log["blockNumber"])?;
             let post = as_b256(&log["transactionHash"])?;
+            let gateway = as_addr(&log["address"])?;
             ensure!(
                 block > previous
                     && block <= snapshot["l1Block"].as_u64().context("invalid head")?
-                    && as_addr(&log["address"])? == gateway
+                    && d.is_gateway(gateway)
                     && log["removed"] != true,
                 "invalid gateway log"
             );
@@ -167,9 +175,16 @@ impl Session {
         }
         let user = self.signer.as_ref().map(|s| account(to_l1(s.address()))).transpose()?;
         let demo = snapshot.get("demo").filter(|v| !v.is_null()).map(|v| account(as_addr(v)?)).transpose()?;
+        let proxy = if d.json.get("payments").is_some() && !snapshot["wallet"].is_null() {
+            let address = d.wallet_account(as_addr(&snapshot["wallet"])?)?;
+            ensure!(address == as_addr(&snapshot["proxy"])?, "wallet proxy mismatch");
+            Some(account(address)?)
+        } else {
+            None
+        };
         Ok(json!({"source":"Chiado gateway","live":true,"registry":d.eez,"chainId":d.chain_id,"rollupId":d.rollup_id,
             "root":root,"initialRoot":d.initial_root,"l1Block":snapshot["l1Block"],"blockHash":snapshot["blockHash"],
-            "vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"batches":batches}))
+            "vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"batches":batches}))
     }
 
     fn build(&self, p: &Plan) -> Result<Value> {

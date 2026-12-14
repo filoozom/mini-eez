@@ -7,7 +7,7 @@ export const socketPath = '/run/mini/attest.sock'
 export function askSigner({action,witness,intent,snapshot}) {
   const identity = action === 'identity'
   const body = identity ? '' : JSON.stringify({intent,witness,
-    snapshot:{root:snapshot.root,quote:snapshot.quote,demo:snapshot.demo}})
+    snapshot:{root:snapshot.root,quote:snapshot.quote,demo:snapshot.demo,wallet:snapshot.wallet}})
   return new Promise((resolve,reject) => {
     const req = request({
       socketPath, path:identity ? '/identity' : '/verify', method:identity ? 'GET' : 'POST',

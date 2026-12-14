@@ -1,4 +1,4 @@
-// One fixed registry and gateway. The browser pays gas. This server has no posting key and
+// One fixed registry and allowlisted gateways. The browser pays gas. This server has no posting key and
 // cannot forward arbitrary RPC, accept a caller's deployment or sign an arbitrary digest.
 const topic = '0xdde7ee78c68677e0267cd245020f3c334b842c9b03a282260e162b1310732a93'
 const consumed = '0xa17dc82da628b280737819918ee433b966773121ff974c081d8cbac4c6199d7d'
@@ -39,22 +39,26 @@ export async function snapshot(rpc, d, wallet, intent) {
     throw new Error('wrong chain')
   const view = (to,data) => ['eth_call',[{to,data},{blockHash:head.hash}]]
   const isSwap = ['swap','demo'].includes(intent?.kind)
-  const [row, signer, r0, r1, va, vb, app, quoted] = await rpc([
+  const [row, signer, r0, r1, va, vb, app, ...extras] = await rpc([
     view(d.eez,'0xef678d27' + word(d.rollupId)),
     view(d.proofSystem,'0x238ac933'),
     view(d.amm,'0x443cb4bc'),view(d.amm,'0x5a76f25e'),
     view(d.tokenA,'0x70a08231'+word(d.vault)),view(d.tokenB,'0x70a08231'+word(d.vault)),
     view(d.gateway,'0xc995055d'+word(wallet || 0)),
+    ...(d.payments ? [view(d.payments,'0x7ce38c39'+word(wallet || 0))] : []),
     ...(isSwap ? [view(d.amm,'0xca706bcf'+word(d.tokenA)+word(intent.amount))] : [])
   ])
+  const proxy = d.payments ? extras.shift() : null
+  const quoted = isSwap ? extras.shift() : null
   if (!/^0x[0-9a-f]{192}$/i.test(row) || BigInt('0x'+row.slice(2,66)) !== BigInt(d.rollupManager) ||
-      ![signer,r0,r1,va,vb,app].every(hash) || BigInt(signer) !== BigInt(d.proofSigner))
+      ![signer,r0,r1,va,vb,app].every(hash) || (d.payments && !hash(proxy)) || BigInt(signer) !== BigInt(d.proofSigner))
     throw new Error('registration mismatch')
   const [a,b] = BigInt(d.tokenA)<BigInt(d.tokenB) ? [r0,r1] : [r1,r0]
   const data = {
     l1Block:Number(head.number),blockHash:head.hash,root:'0x'+row.slice(66,130),
     pool:{address:d.amm,a:String(BigInt(a)),b:String(BigInt(b))},held:{A:String(BigInt(va)),B:String(BigInt(vb))},
-    demo:wallet ? '0x'+app.slice(-40) : null,
+    wallet:wallet || null,demo:wallet ? '0x'+app.slice(-40) : null,
+    proxy:d.payments && wallet ? '0x'+proxy.slice(-40) : null,
     quote:isSwap ? String(BigInt(quoted)) : null
   }
   if (!intent) {
@@ -62,7 +66,8 @@ export async function snapshot(rpc, d, wallet, intent) {
     for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
       const to = Math.min(from + 4999,data.l1Block)
       const blocks = {fromBlock:quantity(from),toBlock:quantity(to)}
-      ranges.push(['eth_getLogs',[{...blocks,address:d.gateway,topics:[topic]}]],
+      const gateways = d.payments ? [d.gateway,d.payments] : d.gateway
+      ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[topic]}]],
         ['eth_getLogs',[{...blocks,address:d.eez,topics:[consumed,null,'0x'+word(d.rollupId)]}]])
     }
     const logs = [], byTx = new Map()
@@ -126,10 +131,12 @@ export async function handle(request, deployment, rpc, sign) {
     try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
     const {witness,intent} = body || {}
     if (!wallet || !decimal(intent?.amount) || !addr(intent?.user) ||
-        !['deposit','fund','swap','demo','transfer'].includes(intent?.kind) || typeof witness !== 'string' ||
+        !['deposit','fund','swap','demo','transfer','pay','topup'].includes(intent?.kind) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
-    if (intent.kind === 'transfer' && (!['A','B'].includes(intent.token) ||
+    if (['pay','topup'].includes(intent.kind) && (!deployment.payments || (intent.kind === 'topup' && !addr(intent.second))))
+      return reply({error:'Invalid wallet payment.'},400)
+    if (['transfer','pay','topup'].includes(intent.kind) && (!['A','B'].includes(intent.token) ||
         typeof intent.to !== 'string' || !addr(intent.to) || intent.to.toLowerCase() === wallet.toLowerCase()))
       return reply({error:'Invalid L2 recipient or token.'},400)
     const current = await snapshot(rpc,deployment,wallet,intent)

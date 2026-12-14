@@ -106,6 +106,10 @@ sol! {
     function postSwap(ProofSystemBatchPerVerificationEntries batch) external;
     function postAndDeposit(ProofSystemBatchPerVerificationEntries batch, address recipient, uint256 amount) external;
     function postAndSwap(ProofSystemBatchPerVerificationEntries batch, uint256 amount, uint256 minOut) external;
+    /// The wallet proxy debits its own L2 balance through the EEZ ledger proxy.
+    function pay(ProofSystemBatchPerVerificationEntries batch, address token, address to, uint256 amount) external;
+    /// A target for each recipient and a cap on the combined debit.
+    function topUpPair(ProofSystemBatchPerVerificationEntries batch, address token, address first, address second, uint256 target, uint256 maxSpend) external;
     event BrowserBatch(address indexed wallet, bytes post, bytes32 settledRoot);
 
     /// `EEZ.executeL2Txs(rollupId)`.

@@ -26,9 +26,9 @@ fn invoke(mut req: Value) -> Result<Value> {
         let signer = checked_key(&mut req, &d)?;
         return Ok(json!({"address":l1::address_of(&signer)}));
     }
-    let plan = gateway::Plan::from_snapshot(&d, &req["snapshot"], &req["intent"])?;
     let bytes = l1::as_bytes(&req["witness"])?;
     let w = gateway::decode(&bytes)?;
+    let plan = gateway::Plan::from_snapshot(&d, &req["snapshot"], &req["intent"], &w.pre_state)?;
     let output = plan.validate(&d, &w)?;
     let digest = mini_core::public_inputs_hash(d.rollup_id, &output.entries, w.call_data, d.vkey, w.poster);
     ensure!(B256::from(mini_core::prove(&bytes)?) == digest, "witness digest mismatch");

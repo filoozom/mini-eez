@@ -198,13 +198,12 @@ impl Follower {
             bail!("post {post}: receipt block hash differs from the logs' (reorg in progress)");
         }
         ensure!(as_u64(&receipt["status"])? == 1, "post log belongs to failed transaction");
-        let gateway = self.d.json.get("gateway").map(as_addr).transpose()?;
         let mut via = None;
         let mut skipped = BTreeSet::new();
         for l in receipt["logs"].as_array().context("post logs missing")? {
             let (topics, data) = log_parts(l)?;
             let address = as_addr(&l["address"])?;
-            if Some(address) == gateway && topics.first() == Some(&mini_codec::BROWSER_BATCH_TOPIC) {
+            if self.d.is_gateway(address) && topics.first() == Some(&mini_codec::BROWSER_BATCH_TOPIC) {
                 ensure!(via.is_none(), "multiple gateway posts for this rollup");
                 via = Some((address, mini_codec::decode_browser_batch(&topics, &data).map_err(cdc)?));
             }
