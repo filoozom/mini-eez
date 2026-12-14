@@ -1,6 +1,7 @@
 // One fixed registry and gateway. The browser pays gas. This server has no posting key and
 // cannot forward arbitrary RPC, accept a caller's deployment or sign an arbitrary digest.
 const topic = '0xdde7ee78c68677e0267cd245020f3c334b842c9b03a282260e162b1310732a93'
+const consumed = '0xa17dc82da628b280737819918ee433b966773121ff974c081d8cbac4c6199d7d'
 const word = n => BigInt(n).toString(16).padStart(64, '0')
 const quantity = n => '0x' + BigInt(n).toString(16)
 const addr = s => /^0x[0-9a-f]{40}$/i.test(s)
@@ -60,13 +61,23 @@ export async function snapshot(rpc, d, wallet, intent) {
     const ranges = []
     for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
       const to = Math.min(from + 4999,data.l1Block)
-      ranges.push(['eth_getLogs',[{fromBlock:quantity(from),toBlock:quantity(to),address:d.gateway,topics:[topic]}]])
+      const blocks = {fromBlock:quantity(from),toBlock:quantity(to)}
+      ranges.push(['eth_getLogs',[{...blocks,address:d.gateway,topics:[topic]}]],
+        ['eth_getLogs',[{...blocks,address:d.eez,topics:[consumed,null,'0x'+word(d.rollupId)]}]])
     }
-    const logs = []
+    const logs = [], byTx = new Map()
     for (let i=0; i<ranges.length; i+=10) {
       const pages = await rpc(ranges.slice(i,i+10))
-      for (const page of pages) logs.push(...page)
+      for (const [j,page] of pages.entries()) {
+        if (j % 2 === 0) logs.push(...page)
+        else for (const log of page) {
+          if (!byTx.has(log.transactionHash)) byTx.set(log.transactionHash,[])
+          byTx.get(log.transactionHash).push(log)
+        }
+      }
     }
+    // Include the actual EEZ execution evidence. Replay checks each event against its entry.
+    for (const log of logs) log.consumed = byTx.get(log.transactionHash) || []
     data.logs = logs.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber))
   }
   const [check] = await rpc([['eth_getBlockByNumber',[head.number,false]]])

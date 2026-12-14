@@ -95,9 +95,44 @@ impl Session {
                 b.proofs.first().context("missing proof")?.clone(),
             );
             ensure!(b == expected && event.settledRoot == root_of(&out.post_state), "invalid gateway state transition");
-            let consumers = vec![Some(post); b.entries.len() - out.immediate_count];
+            // A proposed entry in calldata alone is not evidence that L1 used its result.
+            // Require every deferred call to have been consumed in order by this transaction.
+            let deferred = &b.entries[out.immediate_count..];
+            let consumed = log["consumed"].as_array().context("missing EEZ consumption events")?;
+            ensure!(consumed.len() == deferred.len(), "incomplete EEZ consumption events");
+            let mut last_index = None;
+            for (i, (entry, event)) in deferred.iter().zip(consumed).enumerate() {
+                let topics = event["topics"]
+                    .as_array()
+                    .context("missing EEZ topics")?
+                    .iter()
+                    .map(as_b256)
+                    .collect::<Result<Vec<_>>>()?;
+                let call = mini_codec::decode_execution_consumed(&topics, &as_bytes(&event["data"])?)
+                    .map_err(|e| anyhow::anyhow!("EEZ consumption event: {e}"))?;
+                let index = as_u64(&event["logIndex"])?;
+                ensure!(
+                    as_addr(&event["address"])? == d.eez
+                        && as_b256(&event["transactionHash"])? == post
+                        && event["blockHash"] == log["blockHash"]
+                        && as_u64(&event["blockNumber"])? == block
+                        && event["removed"] != true
+                        && last_index.is_none_or(|last| last < index)
+                        && index < as_u64(&log["logIndex"])?
+                        && call.rollupId == d.rollup_id
+                        && usize::try_from(call.entryQueueIndex)? == i
+                        && call.crossChainCallHash == entry.proxyEntryHash,
+                    "EEZ consumption does not match deferred call {}",
+                    i + 1
+                );
+                last_index = Some(index);
+            }
+            let consumers = vec![Some(post); deferred.len()];
             let (mut trace, _) =
                 explain::posted(&self.state, d, gateway, &b, &vec![true; b.entries.len()], &consumers)?;
+            for (i, event) in consumed.iter().enumerate() {
+                trace["entries"][out.immediate_count + i]["consumptionLog"] = json!(as_u64(&event["logIndex"])?);
+            }
             trace["wallet"] = json!(event.wallet);
             trace["post"] = json!(post);
             trace["block"] = json!(block);

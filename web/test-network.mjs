@@ -105,6 +105,26 @@ await assert.rejects(session.post('demo',BigInt(second.demo.a)+unit,()=>{}),/ins
 assert.equal(submissions,4)
 console.log('PASS  Four real wallet posts, state replay and isolation checks')
 
+// Verify the EEZ contract consumed each prepared call, including reads with no root change.
+const read = runtime(new WebAssembly.Module(readFileSync(new URL('dist/mini.wasm',import.meta.url))))
+const snapshot = await (await fetch(origin+'/api/state')).json()
+const receipt = await rpc('eth_getTransactionReceipt',[state.batches.at(-1).post])
+const events = snapshot.logs.at(-1).consumed
+assert.equal(events.length,4)
+for (const [i,event] of events.entries()) {
+  const entry = state.batches.at(-1).entries[i]
+  assert.equal(event.topics[1],entry.proxyEntryHash)
+  assert.equal(entry.consumptionLog,Number(event.logIndex))
+  assert.ok(receipt.logs.some(l => l.address === event.address && l.logIndex === event.logIndex))
+}
+for (const change of [a=>a.pop(),a=>a.reverse(),a=>a[0].address=d.vault,
+  a=>a[0].topics[1]=a[1].topics[1],a=>a[0].transactionHash=snapshot.logs[0].transactionHash]) {
+  const copy = structuredClone(snapshot)
+  change(copy.logs.at(-1).consumed)
+  assert.throws(()=>read({action:'live',deployment:d,snapshot:copy}),/consumption/)
+}
+console.log('PASS  Browser replay matched every EEZ log and rejected missing, reordered or mismatched calls')
+
 // Exercise the actual signing boundary. These requests must never produce an attestation.
 const url = origin + '/api/attest?wallet=' + wallet
 const send = (body,originHeader=origin) => fetch(url,{

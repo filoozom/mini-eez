@@ -72,6 +72,7 @@ function inspect(batch, history) {
       const detail = fields({
         'Signed L2 tx':entry.tx,'L2 sender':entry.sender,'Nonce':entry.nonce,
         'Consumer':entry.kind === 'deferred' ? (entry.consumer || 'None') : undefined,
+        'EEZ event':entry.consumptionLog == null ? undefined : 'ExecutionConsumed · log ' + entry.consumptionLog,
         'Function':call.method,'From':call.source,'To':call.target || step.to,
         'Amount':step.amount,'Token':step.token,'Arguments':call.args?.join('\n'),
         'Return value':call.result, 'Input bytes':call.data,'Output bytes':call.returnData,
