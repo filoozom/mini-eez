@@ -45,14 +45,14 @@ The random ML-DSA seed stays in local site storage, scoped to this vault and con
 | Link | Contents |
 | --- | --- |
 | `#explorer` | Batches, one per recognized gateway post, numbered in replay order |
-| `#explorer/l1` | Chiado transactions that posted a batch for this deployment |
+| `#explorer/l1` | One row per Chiado transaction, even if it posted several batches |
 | `#explorer/l2` | Native signed L2 transactions and calls consumed from L1 |
 | `#explorer/address/<address>` | History involving an L1 or L2 address |
 | `#explorer/<L1 hash>` | Timeline, L1 receipt, L2 balance changes, roots, source and raw logs |
 | `#explorer/<L1 hash>@<log index>` | A particular batch when the same transaction includes more than one post |
 | `#explorer/<L1 hash>/<entry number>` | The same receipt with the selected L2 entry open, starting at 1 |
 
-A **batch number** counts posts in the supported history. It is separate from the Chiado block number. A **call hash** identifies a prepared request within a batch. Only a native transaction has its own ML-DSA signature, sender, nonce and L2 transaction hash. A balance read advances the entry sequence without changing the root. A deposit followed by a full withdrawal can leave a zero-balance leaf in the trie and change the root.
+A **batch number** counts posts in the supported history. It is separate from the Chiado block number. A **call hash** identifies a prepared request within a batch. Only a native transaction has its own ML-DSA signature, sender, nonce and L2 transaction hash. The signing digest is reconstructed from the signed body and rollup domain. Search for the digest from the review and expand the L2 entry to compare it. The L2 transaction hash also includes the signature. The L1 hash identifies the entire wallet transaction. A balance read advances the entry sequence without changing the root. A deposit followed by a full withdrawal can leave a zero-balance leaf in the trie and change the root.
 
 The browser replays the [gateway events](../crates/node/src/live.rs) with the Rust state machine in WebAssembly. It verifies the configured attester, matches each consumed call to its queue position and checks the resulting root against the EEZ registry at the pinned L1 block. Account balances are read from the trie immediately before and after each batch. Full-history export includes the replay data.
 

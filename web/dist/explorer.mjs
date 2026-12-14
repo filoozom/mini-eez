@@ -217,7 +217,7 @@ function indexPage(state,who,path){
     const entries=b.entries.map((e,j)=>{
       const [caption]=entryText(e,b,state,who)
       const kind=e.sender?'ML-DSA signature':'Call from L1'
-      const text=[caption,kind,e.tx,e.sender,e.consumer,e.proxyEntryHash,e.rollingHash,e.before,e.after,
+      const text=[caption,kind,e.tx,e.signingDigest,e.sender,e.consumer,e.proxyEntryHash,e.rollingHash,e.before,e.after,
         ...e.steps.flatMap(s=>[s.op,s.to,s.token,s.call?.source,s.call?.target,s.call?.method,...(s.call?.args||[])])]
         .join(' ').toLowerCase()
       return {b,i,e,j,caption,kind,text:(common+' '+text).toLowerCase()}
@@ -225,25 +225,39 @@ function indexPage(state,who,path){
     return {b,i,name,entries,text:entries.map(e=>e.text).join(' ')}
   }).reverse()
   const entries=base.flatMap(record=>record.entries)
-  const rows=view==='l2'?entries:base
+  // A smart wallet can submit several batches in one transaction. Keep
+  // every batch searchable, but count the outer receipt only once on L1.
+  const transactions=new Map()
+  for (const row of base){
+    const group=transactions.get(row.b.post)
+    if(!group) transactions.set(row.b.post,{...row,posts:1,items:row.entries.length})
+    else {
+      group.b=row.b // newest first, so the final link opens the first batch
+      group.posts++
+      group.items+=row.entries.length
+      group.text+=' '+row.text
+    }
+  }
+  const rows=view==='l2'?entries:view==='l1'?[...transactions.values()]:base
   const views=$('#explorer-views')
   views.replaceChildren()
   for(const [key,text] of [['batches','Batches'],['l1','L1 transactions'],['l2','L2 entries']]){
     const a=link(text,'','')
     a.dataset.view=key
     if(view===key) a.setAttribute('aria-current','page')
-    a.append(node('span','mono',key==='l2'?entries.length:base.length))
+    a.append(node('span','mono',key==='l2'?entries.length:key==='l1'?transactions.size:base.length))
     views.append(a)
   }
-  function card({b,i,e,j,name,caption,kind}){
+  function card({b,i,e,j,name,caption,kind,posts,items}){
     const l1=view==='l1'
     const row=link('',route(b)+(e?'/'+(j+1):''),'explore-row')
     const thumb=node('span','row-type mono '+(e?'on-l2':l1?'on-l1':'on-eez'),e?'L2':l1?'L1':'#'+(i+1))
     const label=node('span','row-purpose')
     const context=e?'Batch '+(i+1)+' · Entry '+(j+1)+' · '+kind:
-      l1?gatewayName(b)+' · From '+short(b.wallet):
+      l1 && posts>1?count(items,'L2 entry','L2 entries')+' · Open the first batch':
+      l1?gatewayName(b)+' · Wallet '+short(b.wallet):
       '1 L1 transaction · '+count(b.entries.length,'L2 entry','L2 entries')
-    label.append(node('strong','',caption||name),node('small','',context))
+    label.append(node('strong','',posts>1?count(posts,'batch','batches')+' in one transaction':caption||name),node('small','',context))
     const id=e?.tx || e?.proxyEntryHash || b.post
     const reference=node('span','row-ref')
     const prefix=e?(e.sender?'L2 tx':'Call hash'):'L1 tx'
@@ -264,7 +278,7 @@ function indexPage(state,who,path){
       a.href='#explorer'+(a.dataset.view==='batches'?(suffix?'/address':''):'/'+a.dataset.view)+suffix
     }
     const label=view==='l2'?'L2 entries include signed L2 transactions and calls made from L1. A call hash identifies a request inside the L1 transaction.':
-      view==='l1'?'These Chiado transactions each posted a MinEEZ batch. Open one to see its receipt and token transfers.':
+      view==='l1'?'Each row is one Chiado transaction. A transaction can post several batches. Open it to see the receipt.':
       'Each row is one posted batch. Open it for the L1 receipt and the L2 results.'
     hint.textContent=query?count(matches.length,'match','matches')+' · '+label:label
     area.replaceChildren(...matches.slice(0,limit).map(card))
@@ -377,9 +391,13 @@ function l1Panel(b,state,receipt){
     row('Method',same(receipt.to,b.poster)?methods[receipt.method]||receipt.method:receipt.method)
     row('Gas used',numbered(receipt.gasUsed))
     row('Fee',format(BigInt(receipt.gasUsed)*BigInt(receipt.gasPrice),18)+' xDAI')
-    if(same(receipt.to,b.poster) && methods[receipt.method]==='postSwap' && b.entries.length===1 &&
-       b.entries[0].steps.length===1 && b.entries[0].steps[0].op==='Transfer'){
-      panel.append(node('p','panel-note','The gateway also uses postSwap to publish signed L2 transfers. This transaction moved tokens between MinEEZ accounts without exchanging them.'))
+    if(same(receipt.to,b.poster) && methods[receipt.method]==='postSwap' && b.entries.length===1){
+      const steps=b.entries[0].steps
+      if(!steps.some(step=>sig(step)==='swapExactIn')){
+        const action=steps[0].op==='Transfer'?'This transaction moved tokens between MinEEZ accounts without exchanging them.':
+          'The key authorized the token movement shown in the L2 entry. No exchange took place.'
+        panel.append(node('p','panel-note','The gateway uses postSwap to publish signed L2 transactions. '+action))
+      }
     }
   }
   if(!state.localTest) panel.append(link('View on Blockscout ↗',blockscout+'tx/'+b.post))
@@ -387,19 +405,30 @@ function l1Panel(b,state,receipt){
     panel.append(node('h3','','Deployed on L1'))
     row(b.functionAccount?'Function':'Program',id('contract address',b.program))
     if(b.functionAccount) row(b.persistent?'Wallet on L2':'Run account',id('account',b.functionAccount))
-    if(b.persistent) panel.append(link('Account history →','#explorer/address/'+b.functionAccount))
-    if(!state.localTest) panel.append(link('Contract on Sourcify ↗','https://repo.sourcify.dev/10200/'+b.program))
+    const links=node('div','receipt-links')
+    if(b.persistent){
+      const related=state.batches.filter(other=>other.persistent && same(other.functionAccount,b.functionAccount))
+      const index=related.indexOf(b)
+      panel.append(node('p','panel-note',index===0?
+        'This run created the account. Later functions use this same L2 address.':
+        'This wallet reused the L2 account from its first run. Only the function is new.'))
+      if(index>0) links.append(link('← Previous function',route(related[index-1])))
+      if(related[index+1]) links.append(link('Next function →',route(related[index+1])))
+      links.append(link('Account history →','#explorer/address/'+b.functionAccount))
+    }
+    if(!state.localTest) links.append(link((b.functionAccount?'Function':'Program')+' on Sourcify ↗','https://repo.sourcify.dev/10200/'+b.program))
+    if(b.persistent && !state.localTest)
+      links.append(link('Account on Sourcify ↗','https://repo.sourcify.dev/10200/'+b.functionAccount))
+    panel.append(links)
   }
   return panel
 }
 
-function stepFields(e,step){
+function stepFields(step){
   const call=step.call || {}
-  return fields({'L2 transaction':e.tx,'L2 sender':e.sender,'Nonce':e.nonce,'L1 consumer':e.consumer,
-    'Operation':step.op,'Function':call.method,'From':call.source,'To':call.target || step.to,
+  return fields({'Operation':step.op,'Function':call.method,'From':call.source,'To':call.target || step.to,
     'Amount':step.amount,'Token':step.token,'Arguments':call.args?.join('\n'),
-    'Return value':call.result,'Input bytes':call.data,'Output bytes':call.returnData,
-    'Root before':e.before,'Root after':e.after,'Call hash':e.proxyEntryHash,'Rolling hash':e.rollingHash})
+    'Return value':call.result,'Input bytes':call.data,'Output bytes':call.returnData})
 }
 
 function entryInfo(e,b,event){
@@ -409,12 +438,15 @@ function entryInfo(e,b,event){
     event?.readLog!=null?'BalanceRead · log '+event.readLog:null].filter(Boolean)
   const kind=e.kind==='immediate'?'ML-DSA-signed L2 transaction':'Prepared call consumed by L1'
   div.append(node('p','entry-reason',kind+'. '+(e.kind==='immediate'?
-    'The Chiado transaction published this signed transaction in a batch.':
+    'The key signed the transaction number and these operations for this rollup. Compare the signing digest with the review. The L1 sender paid gas to publish the batch.':
     'EEZ matched the caller and arguments and returned the L2 result to the L1 contract. This entry needed no ML-DSA signature.')))
   if(logs.length) div.append(node('p','entry-logs mono',logs.join(' · ')))
+  div.append(fields({'L2 sender':e.sender,'Nonce':e.nonce,'Signing digest':e.signingDigest,'L2 transaction':e.tx,
+    'L1 consumer':e.consumer,'Call hash':e.proxyEntryHash,'Rolling hash':e.rollingHash,
+    'Root before':e.before,'Root after':e.after}))
   for(const [i,s] of e.steps.entries()){
     if(e.steps.length>1) div.append(node('strong','', (i+1)+'. '+(sig(s)||s.op)))
-    div.append(stepFields(e,s))
+    div.append(stepFields(s))
   }
   div.append(link('Link to entry '+(e.index+1),route(b)+'/'+(e.index+1)))
   return div
@@ -483,8 +515,9 @@ function evidence(b,receipt){
   const area=node('div','evidence')
   area.append(section('Batch details and state roots',fields({
     'L1 transaction':b.post,'Block':numbered(b.block),'Block hash':b.blockHash,'Chain ID':b.chainId,
-    'Registry':b.registry,'Rollup ID':b.rollupId,'Wallet':b.wallet,'Wallet proxy':b.walletProxy,
-    'Attester':b.attester,'Poster':b.poster,'Vault':b.vault,'Function':b.program,'Run account':b.functionAccount,
+    'Registry':b.registry,'Rollup ID':b.rollupId,'Wallet':b.wallet,'Payment proxy':b.walletProxy,
+    'Attester':b.attester,'Poster':b.poster,'Vault':b.vault,'Function':b.program,
+    [b.persistent?'Wallet on L2':'Run account']:b.functionAccount,
     'Root before':b.preRoot,'Proposed root':b.proposedRoot,'Settled root':b.settledRoot,
     'Creation hash':b.creationHash,'Runtime hash':b.runtimeHash,'Plan hash':b.planHash,
     'Shared input':b.sharedPublicInput,'Batch digest':b.publicInputsHash,
@@ -534,6 +567,7 @@ function detailPage(state,who,index,focus,run){
   const lead=node('p','lead')
   const network=state.localTest?'local L1':'Chiado'
   const n=b.entries.length
+  const shared=b.moreInTransaction || b.previousGatewayLog!=null
   const prefix='One '+network+' transaction '
   if(b.persistent){
     lead.textContent=prefix+'deployed a new function, posted one batch to EEZ and ran '+count(n,'L2 call')+' from the wallet’s reusable account.'
@@ -545,7 +579,18 @@ function detailPage(state,who,index,focus,run){
     lead.textContent=prefix+'posted one batch to EEZ and applied '+count(n,'L2 entry','L2 entries')+'.'
   }
   head.append(eyebrow,node('h1','',name),lead)
+  if(shared){
+    const siblings=state.batches.filter(other=>other.post===b.post)
+    lead.textContent='This '+network+' transaction posted '+siblings.length+' batches. Showing '+
+      count(n,'L2 entry','L2 entries')+' from batch '+(siblings.indexOf(b)+1)+' of '+siblings.length+
+      '. The receipt and gas fee cover the entire transaction.'
+    const links=node('div','actions')
+    for(const other of siblings) if(other!==b)
+      links.append(link('Open batch '+(state.batches.indexOf(other)+1)+' →',route(other)))
+    head.append(links)
+  }
   const trail=node('section','trace-panel order')
+  trail.dataset.post=b.post
   const header=node('div','trace-heading')
   const heading=node('h2','','L2 execution')
   const status=node('span','trace-status','Matching receipt…')

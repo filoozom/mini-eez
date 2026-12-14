@@ -313,12 +313,16 @@ def ready(page):
 
 def matched(page):
     expect(page.locator("#batch-detail")).to_be_visible()
+    if "#explorer/0x" in page.url:
+        tx_hash = page.url.split("#explorer/")[1][:66].lower()
+        expect(page.locator(".order")).to_have_attribute("data-post", tx_hash)
     expect(page.locator(".order")).to_have_attribute("data-matched", "yes", timeout=32000)
 
 
 def snap(page, capture, name, full=True):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
     if capture:
+        expect(page.locator("#toast")).to_be_hidden()
         page.mouse.move(2, 2)
         page.screenshot(path=str(capture / f"{name}-{page.viewport_size['width']}.png"),
                         animations="disabled", full_page=full)
@@ -591,6 +595,8 @@ def exercise(page, base, capture, mode):
     assert all(t["covered"] for t in state["inventory"])
     assert "seed" not in state and "secret" not in state
     batches = state["batches"]
+    expect(page.locator("[data-view=l1] span")).to_have_text(str(len({b["post"] for b in batches})))
+    expect(page.locator("[data-view=batches] span")).to_have_text(str(len(batches)))
     snap(page, capture, "explorer")
     if not batches:
         expect(page.locator("#batches")).to_contain_text("No MinEEZ batches")

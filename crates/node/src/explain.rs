@@ -205,6 +205,10 @@ fn describe(raw: &[u8]) -> Result<Value> {
                 row["kind"] = json!("immediate");
                 row["sender"] = json!(to_l1(mini_stf::crypto::address_of(&tx.auth.public_key)));
                 row["tx"] = json!(crate::node::l2_hash(&tx));
+                // Recompute the value shown before signing from the settled
+                // body. The hash of the signed transaction also includes auth.
+                let signed = mini_stf::crypto::signing_hash(&d, pre.config.vault_l1, &tx.body);
+                row["signingDigest"] = json!(hex::encode_prefixed(signed));
                 row["nonce"] = json!(tx.body.nonce);
                 row["steps"] = json!(steps);
                 row["rollingHash"] = json!(e.rollingHash);

@@ -384,6 +384,7 @@ for(const kind of ['withdraw','release','return','swap','transfer']){
   const [entry]=state.batches[state.index].entries
   assert.equal(entry.kind,'immediate')
   assert.equal(String(entry.nonce),tx.nonce)
+  assert.equal(entry.signingDigest,tx.digest)
   assert.deepEqual(entry.steps.map(({call,...op})=>op),tx.operations)
   assert.equal(BigInt(state.user.a)-BigInt(before.user.a),kind==='return'?n:-n)
   if(kind==='swap'){
