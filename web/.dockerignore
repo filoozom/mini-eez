@@ -30,6 +30,9 @@
 !worker/chiado.mjs
 !worker/attester.wasm
 !dist/builder.mjs
+!dist/editor.mjs
+!dist/prism-editor.mjs
+!dist/prism-editor.css
 !dist/guides.mjs
 !dist/verification.mjs
 !dist/solidity.mjs

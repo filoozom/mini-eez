@@ -4,6 +4,8 @@
 
 Start with [Send to an ML-DSA account](examples/send.md). You can inspect every example, read the deployed source and compile changes without a wallet. To publish your own run, use a signing-enabled host and a browser wallet with test xDAI on Gnosis Chiado, chain 10200.
 
+To start from scratch, type below `// Write code here`. The comment stays until you edit it. Each line starts two spaces inside the fixed braces. **Enter** keeps the current indentation and adds a level inside a block. **Tab** and **Shift + Tab** adjust a line or selection. **Esc** then **Tab** moves focus out of the editor. Open **Shortcuts** for undo, commenting and moving lines.
+
 ## First run
 
 1. Choose **Send to an ML-DSA account** to load the code. **Guide** opens the walkthrough. Only the body is editable. **Copy function** includes the signature and both outer braces.

@@ -5,13 +5,14 @@ export const liveExample='0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e0
 // Only the body belongs to the textarea. These delimiters are part of the
 // compiler input regardless of what the visitor types, pastes or deletes.
 export const signature='function executeCrossChain() {'
-export const placeholder='\n  // Write code here\n'
-export const functionSource=body=>signature+'\n'+(body || placeholder)+'\n}'
-export const template=functionSource('')
+export const indent='  '
+export const starterBody='\n'+indent+'// Write code here\n'+indent
+export const functionSource=body=>signature+'\n'+body+'\n}'
+export const template=functionSource(starterBody)
 export function bodyOf(source) {
   if (!source.startsWith(signature+'\n') || !source.endsWith('\n}'))
     throw new Error('Expected the complete executeCrossChain function.')
-  return source===template?'':source.slice(signature.length+1,-2)
+  return source.slice(signature.length+1,-2)
 }
 
 export const examples={

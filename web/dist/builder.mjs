@@ -1,6 +1,7 @@
 import {$, $$, format, show, node, numbered, notify} from './ui.mjs'
 import deployment from './deployment.mjs'
-import {template, placeholder, bodyOf, functionSource, examples, compileFunction, ledger, bridge} from './solidity.mjs'
+import {createBodyEditor} from './editor.mjs'
+import {template, functionSource, examples, compileFunction, ledger, bridge} from './solidity.mjs'
 import {verifySource} from './verification.mjs'
 import {guides,receipts} from './guides.mjs'
 
@@ -50,102 +51,7 @@ function interfaces(){
   }
 }
 
-// The textarea owns editing, selection, undo, focus and screen-reader access.
-// Paint only text nodes in the decorative layer, even for pasted source.
-function editor(code,change){
-  const high=$('#highlight'), numbers=$('#line-numbers')
-  const tokens=/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\b(?:function|uint\d*|int\d*|address|bool|bytes\d*|if|else|for|while|return|require|assert|revert|true|false)\b|\b(?:l[12]|msg|A|B|ONE|browser|walletProxy)\b|\b\d[\w.]*|\b\w+(?=\s*\()/g
-  function caret(){
-    const before=code.value.slice(0,code.selectionStart).split('\n')
-    $('#caret-position').textContent='Ln '+(before.length+1)+', Col '+(before.at(-1).length+1)
-  }
-  function scroll(){
-    high.scrollLeft=code.scrollLeft
-    high.scrollTop=numbers.scrollTop=code.scrollTop
-  }
-  function draw(){
-    const text=code.value || placeholder
-    const lines=text.split('\n')
-    numbers.textContent=lines.map((_,i)=>i+2).join('\n')
-    $('#last-line').textContent=String(lines.length+2)
-    const pieces=document.createDocumentFragment()
-    let last=0
-    for(const match of text.matchAll(tokens)){
-      const part=match[0]
-      const cls=part.startsWith('/')?'comment':/^['"\d]/.test(part)?'literal':
-        /^(l1|l2|msg|browser|walletProxy|A|B|ONE)$/.test(part)?'constant':
-          /^(function|require|assert|revert|if|while|for)$/.test(part)?'keyword':
-            /^\s*\(/.test(text.slice(match.index+part.length))?'method':'keyword'
-      pieces.append(text.slice(last,match.index),node('span',cls,part))
-      last=match.index+part.length
-    }
-    pieces.append(text.slice(last)+'\u200b')
-    high.replaceChildren(pieces)
-    caret()
-    scroll()
-  }
-  function replace(text,keepStatus=false){
-    code.value=bodyOf(text)
-    code.scrollTop=code.scrollLeft=0
-    code.setSelectionRange(0,0)
-    draw()
-    change(keepStatus)
-  }
-  function insert(text){
-    const value=code.value
-    // Let two clicks insert two usable reads without shadowing a local.
-    if (text.startsWith('uint256 n =')) {
-      const names=new Set(value.match(/\b[A-Za-z_$][\w$]*/g))
-      let n='n'
-      for (let i=2;names.has(n);i++) n='n'+i
-      text=text.replace('uint256 n =','uint256 '+n+' =')
-    }
-    let at=code.selectionStart, to=code.selectionEnd
-    if (at===to) {
-      const line=value.slice(value.lastIndexOf('\n',at-1)+1,at)
-      const tail=value.slice(at).split('\n')[0]
-      if (line.trim()) {
-        at=to=at+tail.length
-        text='\n'+(line.match(/^\s*/)[0] || '  ')+text
-      } else {
-        if (!line) text='  '+text
-        if (tail.trim()) text+='\n'+line
-      }
-    }
-    if(value.length-to+at+text.length>code.maxLength) return notify('Shorten the function before adding a call.')
-    code.setRangeText(text,at,to,'end')
-    code.focus()
-    draw()
-    change()
-  }
-  code.addEventListener('scroll',scroll)
-  $('.code-pad').onclick=e=>{
-    if (e.target!==code) code.focus({preventScroll:true})
-  }
-  // Pasting our own Copy function output should never nest a second wrapper.
-  code.onpaste=e=>{
-    if (code.readOnly) return
-    const pasted=e.clipboardData?.getData('text/plain').replace(/\r\n?/g,'\n').trim()
-    if (!pasted || !/^function\b/.test(pasted)) return
-    e.preventDefault()
-    const match=/^function\s+executeCrossChain\s*\(\s*\)\s*\{([\s\S]*)\}$/.exec(pasted)
-    if (!match) return notify('Paste just the lines inside executeCrossChain().')
-    const body=match[1].replace(/^\n|\n$/g,'')
-    if (body.length>code.maxLength) return notify('Shorten the function before pasting it.')
-    replace(functionSource(body))
-  }
-  for(const event of ['keyup','click','select','selectionchange']) code.addEventListener(event,caret)
-  code.oninput=()=>{draw();change()}
-  code.onkeydown=e=>{
-    if (e.key!=='Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return
-    const line=code.value.slice(0,code.selectionStart).split('\n').at(-1)
-    const indent=line.match(/^\s*/)[0]+(line.trimEnd().endsWith('{')?'  ':'')
-    if(!indent) return
-    e.preventDefault()
-    if (code.value.length+indent.length+1>code.maxLength) return
-    code.setRangeText('\n'+indent,code.selectionStart,code.selectionEnd,'end')
-    code.dispatchEvent(new Event('input'))
-  }
+function editorControls({code,replace,insert}){
   $('#reset-function').onclick=()=>replace(template)
   copy('#copy-function',()=>functionSource(code.value))
   for (const el of $$('[data-example]')) el.onclick=()=>replace(examples[el.dataset.example])
@@ -158,8 +64,6 @@ function editor(code,change){
     b.onclick=()=>insert(text)
     $('#snippets').append(b)
   }
-  draw()
-  return replace
 }
 
 function reviewContent(review,state) {
@@ -221,7 +125,7 @@ async function verification(batch,address,label,target,source){
 }
 
 export function setupBuilder(live,perform) {
-  const code=$('#function-code'), check=$('#check-code'), button=$('#review-function'), dialog=$('#function-review')
+  const check=$('#check-code'), button=$('#review-function'), dialog=$('#function-review')
   const message=$('#code-message'), receipt=$('#function-receipt'), demo=$('#function-demo')
   const defaultTip=$('#code-tip').textContent
   let page,state,busy,review,example,compiling=false
@@ -250,18 +154,20 @@ export function setupBuilder(live,perform) {
     }
     example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
     exampleReceipt()
-    $('#code-tip').textContent=guides[example]?.result || (code.value?'Up to eight calls. Send or withdraw everything you mint.':defaultTip)
+    $('#code-tip').textContent=guides[example]?.result || (editor.hasCode()?'Up to eight calls. Send or withdraw everything you mint.':defaultTip)
     show($('#active-guide'),Boolean(example))
     if (example) $('#active-guide').href='#guide/'+example
     for(const el of $$('[data-example]')) el.setAttribute('aria-pressed',String(example===el.dataset.example))
   }
-  const replace=editor(code,change)
+  const editor=createBodyEditor(change)
+  const {code,replace}=editor
+  editorControls(editor)
   if(deployment.localTest) $('#deploy-function').textContent='Deploy & run on Anvil'
   interfaces()
   function display(){
     if (page!=='builder') return
     const locked=Boolean(compiling || (busy && live.wallet) || live.pending)
-    code.readOnly=locked
+    editor.lock(locked)
     for(const el of $$('#snippets button,[data-example],#reset-function,#check-code')) el.disabled=locked
     check.textContent=compiling?'Compiling…':'Check code'
     button.disabled=locked || busy || !state || state.readOnly || Boolean(live.wallet && live.keyProblem())
@@ -271,7 +177,7 @@ export function setupBuilder(live,perform) {
   async function compile(forReview){
     if(compiling || live.pending) return
     const text=functionSource(code.value), address=state?.user?.address, root=state?.root
-    if (!code.value.trim()) return report('Write a call between the braces or choose an example.',true)
+    if (!editor.hasCode()) return report('Write a call between the braces or choose an example.',true)
     compiling=true
     display()
     report('Compiling in this browser…')
@@ -293,18 +199,12 @@ export function setupBuilder(live,perform) {
     } catch (error) {
       report(error.message,true)
       const location=/^Line (\d+)/.exec(error.message)
-      if(location){
-        const lines=code.value.split('\n')
-        const index=Math.max(0,Math.min(lines.length-1,Number(location[1])-2))
-        const start=lines.slice(0,index).join('\n').length+(index?1:0)
-        code.focus()
-        code.setSelectionRange(start,start+(lines[index]?.length??0))
-      }
+      if(location) editor.selectLine(Number(location[1]))
     } finally {compiling=false;display()}
   }
   check.onclick=()=>compile(false)
   button.onclick=async()=>{
-    if (!code.value.trim()) return compile(true)
+    if (!editor.hasCode()) return compile(true)
     if (!live.wallet) await perform('connect')
     if (live.wallet && !live.pending && page==='builder') await compile(true)
   }
@@ -352,7 +252,7 @@ export function setupBuilder(live,perform) {
       // reviewed by this wallet and confirmed in the Chiado receipt.
       const compiled=transfer?.compiled??await compileFunction(data.receipt.submittedSource,deployment,data)
       await live.checkSource(batch,compiled)
-      if (!transfer && !compiling && !code.value && !receipt.hidden && receipt.contains(head)) {
+      if (!transfer && !compiling && editor.pristine() && !receipt.hidden && receipt.contains(head)) {
         replace(compiled.text,true)
       }
       return compiled.input

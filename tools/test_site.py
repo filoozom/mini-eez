@@ -234,6 +234,102 @@ def wrap(body):
     return "function executeCrossChain() {\n" + body + "\n}"
 
 
+STARTER = "\n  // Write code here\n  "
+
+
+def editor_test(page, code, capture):
+    """Exercise the actual textarea, including typing into a freshly opened Builder."""
+    caret = page.locator("#caret-position")
+    reset = page.locator("#reset-function")
+    expect(code).to_have_value(STARTER)
+    expect(caret).to_have_text("Ln 4, Col 3")
+    bottom = page.locator("#function-end").bounding_box()["y"]
+    code.click()
+    code.press_sequentially("l1.mint(A, ONE);")
+    expect(code).to_have_value(STARTER + "l1.mint(A, ONE);")
+    assert page.locator("#function-end").bounding_box()["y"] == bottom
+    expect(page.locator("#function-body .comment")).to_have_text("// Write code here")
+    code.press("Enter")
+    expect(caret).to_have_text("Ln 5, Col 3")
+    code.press_sequentially("l1.deposit(A, ONE);")
+    code.press("Enter")
+    code.press_sequentially("if (l2.balanceOf(A, msg.sender) >= ONE) {")
+    code.press("Enter")
+    expect(caret).to_have_text("Ln 7, Col 5")
+    assert code.input_value().endswith("{\n    \n  }")
+    code.press_sequentially("l2.transfer(A, browser, ONE);")
+    snap(page, capture, "typing")
+    code.press("Enter")
+    expect(caret).to_have_text("Ln 8, Col 5")
+    code.press("}")
+    assert code.input_value().endswith("    l2.transfer(A, browser, ONE);\n  }")
+    expect(caret).to_have_text("Ln 8, Col 4")
+    code.press("Enter")
+    expect(caret).to_have_text("Ln 9, Col 3")
+    code.press("Shift+Tab")
+    expect(caret).to_have_text("Ln 9, Col 3")
+    page.locator("#copy-function").click()
+    assert page.evaluate("navigator.clipboard.readText()") == wrap(code.input_value())
+    page.locator("#check-code").click()
+    expect(page.locator("#code-message")).to_contain_text("Compiled successfully", timeout=25000)
+
+    reset.click()
+    expect(code).to_have_value(STARTER)
+    page.locator("#check-code").click()
+    expect(page.locator("#code-message")).to_contain_text("Write a call")
+    reset.click()
+    expect(page.locator("#code-message")).to_be_empty()
+    if page.viewport_size["width"] == 1440:
+        code.press("Tab")
+        code.press("Tab")
+        code.press_sequentially("uint256 n = 1;")
+        code.press("Enter")
+        expect(caret).to_have_text("Ln 5, Col 7")
+        code.press("Backspace")
+        expect(caret).to_have_text("Ln 5, Col 5")
+        code.press_sequentially("l2.balanceOf(")
+        assert code.input_value().endswith("    l2.balanceOf()")
+        code.press("Backspace")
+        assert code.input_value().endswith("    l2.balanceOf")
+        code.press("Control+a")
+        page.evaluate("navigator.clipboard.writeText('first\\n  second\\nthird')")
+        code.press("Control+v")
+        body = "  first\n    second\n  third"
+        expect(code).to_have_value(body)
+        code.press("Control+a")
+        code.press("Tab")
+        expect(code).to_have_value("    first\n      second\n    third")
+        code.press("Shift+Tab")
+        expect(code).to_have_value(body)
+        code.press("Control+/")
+        assert code.input_value().count("//") == 3
+        code.press("Control+z")
+        expect(code).to_have_value(body)
+        code.press("Control+Shift+z")
+        assert code.input_value().count("//") == 3
+        code.press("Control+a")
+        page.keyboard.insert_text("l2.balanceOf(A, browser);")
+        expect(code).to_have_value("  l2.balanceOf(A, browser);")
+        page.evaluate("navigator.clipboard.writeText('function executeCrossChain() {\\nif (true) {\\n\\tl2.balanceOf(A, browser);\\n}\\n}')")
+        code.press("Control+v")
+        expect(code).to_have_value("  if (true) {\n    l2.balanceOf(A, browser);\n  }")
+        code.press("Control+Home")
+        expect(caret).to_have_text("Ln 2, Col 3")
+        code.press("Escape")
+        page.keyboard.press("Tab")
+        expect(page.locator("#shortcuts")).to_be_focused()
+    else:
+        # A soft keyboard can submit a line break without a corresponding keydown.
+        code.focus()
+        code.evaluate("""el=>el.dispatchEvent(new InputEvent("beforeinput",
+                        {inputType:"insertLineBreak",cancelable:true,bubbles:true}))""")
+        expect(code).to_have_value(STARTER + "\n  ")
+    page.locator("#shortcuts").click()
+    expect(page.locator("#editor-shortcuts")).to_be_visible()
+    page.locator("#editor-shortcuts button").click()
+    reset.click()
+
+
 def exercise(page, base, capture, mode):
     page.goto(base)
     page.evaluate("document.fonts.ready")
@@ -258,8 +354,7 @@ def exercise(page, base, capture, mode):
         expect(review).to_be_enabled()
     snap(page, capture, "builder")
     code = page.locator("#function-code")
-    expect(code).to_have_value("")
-    expect(page.locator("#highlight")).to_contain_text("// Write code here")
+    editor_test(page, code, capture)
     expect(page.locator("[data-example]")).to_have_count(5)
     for name in ("send", "proxy", "split", "withdraw", "check"):
         page.locator(f"[data-example={name}]").click()
@@ -294,7 +389,7 @@ def exercise(page, base, capture, mode):
     code.press("Control+a")
     code.press("Backspace")
     code.press("Delete")
-    expect(code).to_have_value("")
+    expect(code).to_have_value("  ")
     expect(page.locator("#function-signature")).to_have_text("function executeCrossChain() {")
     expect(page.locator("#function-end")).to_have_text("}")
     for selector in ("#function-signature", "#function-end"):
@@ -308,7 +403,7 @@ def exercise(page, base, capture, mode):
     expect(page.locator("#code-message")).to_contain_text("Line 3", timeout=25000)
     assert code.evaluate("el=>el.value.slice(el.selectionStart,el.selectionEnd)") == "  l2.mint(A, ONE);"
     page.locator("#reset-function").click()
-    expect(code).to_have_value("")
+    expect(code).to_have_value(STARTER)
     page.locator("#call-guide > summary").click()
     expect(page.locator("#snippets button")).to_have_count(5)
     page.locator("#snippets button").first.click()
@@ -427,6 +522,7 @@ def main():
             page.set_default_timeout(12000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda msg: errors.append(msg.text) if "content security policy" in msg.text.lower() else None)
             page.on("request", lambda r: None if r.url.startswith((base, "blob:" + base)) and
                     (args.anvil or r.method == "GET") else errors.append(r.url))
             exercise(page, base, args.capture, view)

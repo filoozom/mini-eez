@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {compile,standard} from './test-compiler.mjs'
 import {runtime} from './dist/runtime.mjs'
-import {template,examples,ledger,bridge,compilerVersion,signature,bodyOf,functionSource} from './dist/solidity.mjs'
+import {template,starterBody,examples,ledger,bridge,compilerVersion,signature,bodyOf,functionSource} from './dist/solidity.mjs'
 import {unit} from './dist/ui.mjs'
 import deployment from './dist/deployment.mjs'
 
@@ -26,9 +26,13 @@ const invoke=body=>discover(build(template.replace('// Write code here',body)))
 
 const html=read('dist/index.html').toString()
 assert.ok(html.includes('id="function-signature"') && html.includes('id="function-end">}</code>'))
-assert.match(html,/<textarea id="function-code"[^>]*><\/textarea>/)
+assert.match(html,/id="function-signature"[\s\S]*<div id="function-body"><\/div>[\s\S]*id="function-end"/)
 assert.equal(signature,'function executeCrossChain() {')
-assert.equal(functionSource(''),template)
+assert.equal(bodyOf(template),starterBody)
+assert.equal(starterBody,'\n  // Write code here\n  ')
+assert.equal(bodyOf(functionSource('')),'')
+assert.equal(discover(build(functionSource(starterBody+'l2.balanceOf(A, browser);'))).steps.length,1)
+assert.throws(()=>build(functionSource(starterBody+'l2.mint(A, ONE);')),/Line 4 .*l1.mint/)
 for (const example of Object.values(examples)) assert.equal(functionSource(bodyOf(example)),example)
 assert.throws(()=>bodyOf('function edit() {}'),/complete executeCrossChain/)
 assert.throws(()=>build(functionSource('l2.balanceOf(A, browser); } function other() {')),/Keep one function/)

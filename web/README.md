@@ -15,6 +15,17 @@ The default Compose stack lets anyone inspect real Chiado history and compile ex
 
 Connecting a wallet displays both L2 addresses and balances. **Check key** signs and verifies a local test message without gas. **History** filters the explorer by the selected address.
 
+### Solidity editor
+
+[Prism Code Editor](https://github.com/jonpyt/prism-code-editor) handles highlighting, bracket pairing, line editing and history. The [MinEEZ adapter](dist/editor.mjs) owns indentation, paste and the fixed function boundary. The website serves the checked-in JavaScript and CSS locally. Docker needs no npm install for the editor.
+
+To reproduce the bundle from the repository root, run the following commands. Use `npm --prefix web/editor run build` to regenerate the two files after dependency changes.
+
+```sh
+npm --prefix web/editor ci --ignore-scripts
+npm --prefix web/editor run check
+```
+
 ## Who signs?
 
 - The wallet pays test gas on Chiado. The factory deploys one function and one single-use account, posts one batch, then runs the function. Every call must match the prepared result. A failure rolls back the transaction.
