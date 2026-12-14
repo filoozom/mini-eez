@@ -119,7 +119,7 @@ function navigate(){
     history.replaceState(null,'','#builder')
   }
   if(page==='explorer') {
-    target=/^0x[0-9a-f]{64}$/i.test(id)?id.toLowerCase():Number(id)
+    target=parts.slice(1)
     if(state) explorer(state,target,run)
     else loadingExplorer()
   }

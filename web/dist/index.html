@@ -248,17 +248,23 @@
     </section>
     <section id="guide" class="app-page wrap" hidden></section>
     <section id="activity" class="app-page wrap" hidden>
-      <div class="page-title">
-        <div><div class="eyebrow"><span class="slashes"></span>Chiado · L1 and L2</div><h1>Explorer</h1></div>
+      <div class="row explore-head">
+        <div id="explorer-nav" class="eyebrow"><span class="slashes"></span>Chiado · L1 and L2</div>
         <button class="button light small" id="refresh-activity">Refresh</button>
       </div>
-      <p class="lead" id="activity-intro"></p>
-      <div class="row inventory" id="inventory"></div>
-      <div class="row search-bar">
-        <input type="search" id="search" placeholder="Search by address, transaction, block or root" autocomplete="off" aria-label="Search by address, transaction hash, block or root">
-        <button type="button" class="button small light" id="download" disabled>Export JSON</button>
+      <div id="explorer-index">
+        <h1>Explorer</h1>
+        <p class="lead" id="activity-intro"></p>
+        <div class="row inventory" id="inventory"></div>
+        <div class="row search-bar">
+          <input type="search" id="search" placeholder="Address, transaction, block or call" autocomplete="off" aria-label="Search by address, transaction hash, block, call or root">
+          <button type="button" class="button small light" id="download" disabled>Export JSON</button>
+        </div>
+        <div id="explorer-views" aria-label="Explorer views" role="group"></div>
+        <p id="explorer-hint" aria-live="polite"></p>
+        <div id="batches"></div>
       </div>
-      <div id="batches"></div>
+      <div id="batch-detail" hidden></div>
     </section>
     <div class="wrap" id="failure" role="alert" hidden><p></p><button class="button small light" id="retry">Try again</button></div>
   </main>

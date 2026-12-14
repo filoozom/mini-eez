@@ -4,7 +4,7 @@ const base='https://sourcify.dev/server/v2/'
 const exact=(row,address)=>row?.runtimeMatch==='exact_match' && Number(row.chainId)===10200 &&
   row.address?.toLowerCase()===address.toLowerCase()
 
-// Activity loads source only on request. Match the deployed bytes from the
+// Explorer loads source only on request. Match the deployed bytes from the
 // verification record to the hash emitted by the factory on this transaction.
 export async function verifiedFunction(batch,run) {
   const url=base+'contract/10200/'+batch.program+'?fields=sources,runtimeBytecode'

@@ -18,6 +18,9 @@ if (capture) {
 }
 function result({method,params}) {
   if (method==='eth_chainId') return '0x27d8'
+  if (capture && method==='eth_getTransactionReceipt' && params[0]===capture.transaction.hash) return capture.receipt
+  if (capture && method==='eth_getTransactionByHash' && params[0]===capture.transaction.hash) return capture.transaction
+  if (capture && method==='eth_getBlockByNumber' && params[0]===capture.header.number) return capture.header
   if (method==='eth_getBlockByNumber') return block
   if (method==='eth_getLogs') return !capture ? [] : params[0].address===d.eez ?
     capture.logs.flatMap(l=>l.consumed) : capture.logs.flatMap(({consumed,program,...l})=>program?[program,l]:[l])

@@ -41,7 +41,13 @@ def prepare(work, anvil):
           const rpc = client('http://127.0.0.1:18845')
           const [name,accounts] = await rpc([['web3_clientVersion',[]],['eth_accounts',[]]])
           if (!/^anvil/i.test(name)) throw new Error('Disposable Anvil required')
-          console.log(JSON.stringify(await snapshot(rpc,d,accounts[4])))
+          const history=await snapshot(rpc,d,accounts[4])
+          const entry=history.logs.find(l=>l.program)
+          const [receipt,transaction,header]=await rpc([
+            ['eth_getTransactionReceipt',[entry.transactionHash]],
+            ['eth_getTransactionByHash',[entry.transactionHash]],
+            ['eth_getBlockByNumber',[entry.blockNumber,false]]])
+          console.log(JSON.stringify({...history,receipt,transaction,header}))
         """
         capture = json.loads(subprocess.check_output(
             ["node","--input-type=module","-e",script],cwd=ROOT,text=True,timeout=30))
