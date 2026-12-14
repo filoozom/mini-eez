@@ -45,6 +45,7 @@
                 Transfer tokens
               </a>
             </div>
+            <a class="text example-link has-builder" hidden href="#builder">Build your own transaction →</a>
             <a class="text example-link has-payments" hidden href="#multicall">Explore eight L2 calls in one Chiado transaction →</a>
           </div>
           <div class="blueprint" role="img" aria-label="MinEEZ is the upper layer. EEZ verifies its batches and routes calls to the vault and pool on Gnosis Chiado below.">
@@ -150,6 +151,7 @@
           <h1 class="app-actions">
             <a href="#swap" id="swap-tokens">Swap</a>
             <a href="#transfer" id="send-tokens">Transfer</a>
+            <a class="has-builder" hidden href="#builder">Builder</a>
             <a href="#multicall" id="multicall-tokens" class="has-payments" hidden>Multicall</a>
           </h1>
         </div>
@@ -173,7 +175,42 @@
         </div>
         <p id="key-result" role="status"></p>
       </section>
-      <div class="app-grid">
+      <section id="workshop" class="app-grid" hidden>
+        <div class="panel">
+          <section id="compose">
+            <div class="row"><h2>Transaction builder</h2><button class="text" id="reset-plan">Reset</button></div>
+            <p>Choose an example or edit each step.</p>
+            <select id="starter" aria-label="Starting example">
+              <option value="send">Send test A to my browser</option>
+              <option value="split">Split A between my two L2 accounts</option>
+              <option value="withdraw">Return B to my Chiado wallet</option>
+              <option value="blank">Start from scratch</option>
+            </select>
+            <ol id="recipe"></ol>
+            <button type="button" class="text" id="add-step">+ Add a step</button>
+          </section>
+          <section id="cross" hidden>
+            <h2>Move between layers</h2>
+            <p>Both balances use this browser’s ML-DSA key. Clearing site data can lock you out of both.</p>
+            <label>Direction<select id="direction"><option value="release">MinEEZ L2 → My EEZ proxy on L1</option><option value="return">My EEZ proxy on L1 → MinEEZ L2</option></select></label>
+            <label>Token<select id="move-token"><option>A</option><option>B</option></select></label>
+            <label>Amount<input inputmode="decimal" id="move-amount" value="1" autocomplete="off"></label>
+            <div id="cross-balances"></div>
+            <a class="text" href="#transfer">Keep tokens on L2 instead →</a>
+          </section>
+          <p role="alert" id="build-error"></p>
+          <button class="button primary wide" id="build-review">Review transaction</button>
+          <button class="button light wide" id="build-edit" hidden>Edit steps</button>
+          <div id="build-status"></div>
+        </div>
+        <aside class="trace-panel">
+          <div class="row"><h2 id="build-title">How it runs</h2><span id="build-tag" class="tag">Preview</span></div>
+          <div id="build-flow"></div>
+          <div id="build-result"></div>
+        </aside>
+      </section>
+      <a id="open-cross" class="text" href="#layers" hidden>Move tokens to or from your ML-DSA account’s Chiado proxy →</a>
+      <div class="app-grid" id="usual">
         <div>
           <form id="trade" class="panel" novalidate>
             <div class="tabs" role="group" aria-label="Select account">

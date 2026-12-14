@@ -10,7 +10,7 @@ function homepage() {
   const nonce = crypto.randomUUID().replaceAll('-', '')
   const headers = {
     'Content-Type': 'text/html; charset=utf-8',
-    'Content-Security-Policy': `default-src 'self'; script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+    'Content-Security-Policy': `default-src 'self'; connect-src 'self' https://sourcify.dev; script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'private, no-store'

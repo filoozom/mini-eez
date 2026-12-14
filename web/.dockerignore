@@ -28,3 +28,5 @@
 !worker/health.mjs
 !worker/chiado.mjs
 !worker/attester.wasm
+!dist/builder.mjs
+!dist/program.json

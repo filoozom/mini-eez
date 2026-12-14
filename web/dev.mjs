@@ -18,7 +18,7 @@ const server = createServer(async (req,res) => {
   const close = status => { res.writeHead(status); res.end() }
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' https://sourcify.dev; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   if (req.headers.host !== new URL(origin).host || (req.headers.origin && req.headers.origin !== origin)) return close(403)
   try {
     const url = new URL(req.url,origin)

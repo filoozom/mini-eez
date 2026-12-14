@@ -3,11 +3,14 @@ import {transferOf} from './transfer.mjs'
 
 const sig = step => step?.call?.method?.split('(')[0] || step?.op
 function title(batch) {
+  if (batch.program) return 'Transaction builder'
   const entries = batch.entries
   const ops = entries.flatMap(e => e.steps)
   if (entries.length===8 && ops.filter(s=>sig(s)==='transfer').length===2 &&
       ops.filter(s=>sig(s)==='balanceOf').length===6) return 'L1 multicall'
   if (entries.length===1 && entries[0].kind==='deferred' && sig(ops[0])==='transfer') return 'Wallet proxy transfer'
+  if (ops.length===1 && ops[0].op==='BridgeOut') return 'L2 to Chiado proxy'
+  if (ops.length===2 && ops[1].op==='BridgeIn') return 'Chiado proxy to L2'
   if (ops.length === 1 && ops[0].op === 'Transfer') return 'L2 transfer'
   if (entries.length > 1 && entries[0].kind !== entries.at(-1).kind) return 'Mixed batch'
   if (entries.length === 5 && ops.some(op => sig(op) === 'burn')) return 'Deposit and swap'
@@ -40,7 +43,17 @@ function inspect(batch, history) {
   const n = batch.entries.filter(e => e.effective).length
   const amount = (change, symbol) => format(change.before,18) + ' to ' + format(change.settled,18) + ' ' + symbol
   const transfer = transferOf(batch, history)
-  if (transfer?.pair) {
+  if (batch.program) {
+    body.append(node('p','','One wallet transaction deployed a new contract and ran '+batch.plan.length+' steps. The faucet is on Chiado. The other '+n+' calls went through EEZ.'),
+      fields({'New contract':batch.program,'Plan hash':batch.planHash}))
+    if (!history.localTest) {
+      const source=node('a','text','Inspect contract on Sourcify ↗')
+      source.href='https://repo.sourcify.dev/10200/'+batch.program
+      source.target='_blank'
+      source.rel='noopener noreferrer'
+      body.append(source,node('br'))
+    }
+  } else if (transfer?.pair) {
     const t = transfer.balances
     body.append(node('p','', 'A single Chiado transaction consumed all eight ledger calls. The proxy spent ' +
       transfer.amount + ' to bring both accounts to ' + t[5] + '.'),
@@ -158,7 +171,7 @@ export function explorer(history, target) {
   search.value = ''
   const records = history.batches.map((batch,i) => {
     const text = [batch.block, batch.post, batch.settledRoot, batch.preRoot, batch.publicInputsHash, title(batch),
-      batch.wallet,...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer,
+      batch.wallet,batch.program,...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer,
         ...e.steps.flatMap(step => [step.to,step.call?.source,step.call?.target,...(step.call?.args || [])])])].join(' ').toLowerCase()
     return {batch,i,text}
   }).reverse()
