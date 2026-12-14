@@ -4,6 +4,7 @@ use crate::calls::{call_words, round_trip_at_quote, word_addr, word_u256};
 use crate::l1::{Deployment, as_addr, as_b256, root_of, to_l1, to_l2};
 use alloy_primitives::{Address, B256, U256};
 use anyhow::{Context, Result, bail, ensure};
+use mini_codec::{BuilderStep, SolValue, keccak256};
 use mini_codec::{ProofSystemBatchPerVerificationEntries as Batch, SolCall};
 use mini_core::{Input, Witness};
 use mini_stf::{BRIDGE, L1CallResult, LEDGER, Op, State, Tx, TxBody, crypto::address_of, crypto::signing::Signer};
@@ -12,6 +13,9 @@ use serde_json::{Value, json};
 #[derive(Clone, Copy)]
 enum Action {
     Deposit,
+    Builder,
+    Release(Address),
+    Return(Address),
     ContractSwap,
     Swap,
     Transfer { token: Address, to: Address },
@@ -21,6 +25,7 @@ enum Action {
 
 pub struct Plan {
     action: Action,
+    pub program: Option<Program>,
     account: Address,
     amount: U256,
     quote: U256,
@@ -31,6 +36,20 @@ pub struct Plan {
 impl Plan {
     /// 'snapshot' is fetched by the server, never taken from a submitted witness.
     pub fn from_snapshot(d: &Deployment, snapshot: &Value, intent: &Value, state: &State) -> Result<Self> {
+        if intent["kind"] == "builder" {
+            let root = as_b256(&snapshot["root"])?;
+            ensure!(root_of(state) == root, "State changed. Refresh and retry.");
+            let program = Program::parse(d, snapshot, intent)?;
+            return Ok(Self {
+                action: Action::Builder,
+                account: program.address,
+                program: Some(program),
+                amount: U256::ZERO,
+                quote: U256::ZERO,
+                root,
+                gateway: as_addr(&d.json["builder"])?,
+            });
+        }
         let amount = U256::from_str_radix(intent["amount"].as_str().context("missing amount")?, 10)?;
         let limit = U256::from(10u128.pow(24));
         ensure!(!amount.is_zero() && amount <= limit, "invalid amount");
@@ -41,6 +60,16 @@ impl Plan {
             Some("deposit") => (Action::Deposit, as_addr(&intent["user"])?),
             Some("fund") => (Action::Deposit, as_addr(&snapshot["demo"])?),
             Some("demo") => (Action::ContractSwap, as_addr(&snapshot["demo"])?),
+            Some(kind @ ("release" | "return")) => {
+                let user = checked_address(&intent["user"])?;
+                let token = match intent["token"].as_str() {
+                    Some("A") => a_token(d, 0)?,
+                    Some("B") => a_token(d, 1)?,
+                    _ => bail!("Choose A or B."),
+                };
+                ensure!(d.proxy_of(to_l2(user)) == as_addr(&intent["proxy"])?, "Wrong EEZ proxy.");
+                (if kind == "release" { Action::Release(token) } else { Action::Return(token) }, user)
+            }
             Some("swap") => (Action::Swap, as_addr(&intent["user"])?),
             Some(kind @ ("transfer" | "pay" | "topup")) => {
                 let sender = as_addr(&intent["user"])?;
@@ -112,7 +141,7 @@ impl Plan {
         } else {
             U256::ZERO
         };
-        Ok(Self { action, account, amount, quote, root, gateway })
+        Ok(Self { program: None, action, account, amount, quote, root, gateway })
     }
 
     /// Validate the intent for display without producing a signature or witness.
@@ -133,6 +162,18 @@ impl Plan {
 
     fn ops(&self, d: &Deployment) -> Result<Vec<Op>> {
         match self.action {
+            Action::Release(token) => Ok(vec![Op::BridgeOut {
+                token: to_l2(token),
+                amount: mini_stf::Value::Literal(self.amount),
+                dest: mini_stf::Dest::OwnProxy,
+            }]),
+            Action::Return(token) => Ok(vec![
+                Op::L1Call {
+                    target: to_l2(token),
+                    data: call_words("approve(address,uint256)", &[word_addr(d.vault), word_u256(self.amount)]),
+                },
+                Op::BridgeIn { token: to_l2(token), amount: mini_stf::Value::Literal(self.amount) },
+            ]),
             Action::Transfer { token, to } => Ok(vec![Op::Transfer {
                 token: to_l2(token),
                 to: to_l2(to),
@@ -144,7 +185,7 @@ impl Plan {
     }
 
     pub fn signed(&self, d: &Deployment, signer: &Signer, nonce: u64) -> Result<Option<Tx>> {
-        if !matches!(self.action, Action::Swap | Action::Transfer { .. }) {
+        if !matches!(self.action, Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. }) {
             return Ok(None);
         }
         ensure!(to_l1(signer.address()) == self.account, "wallet L2 account mismatch");
@@ -175,6 +216,20 @@ impl Plan {
         };
         const MINT: &str = "mint(address,address,uint256)";
         Ok(match self.action {
+            Action::Builder => {
+                let mut entries = Vec::new();
+                for s in &self.program.as_ref().context("missing program")?.steps {
+                    entries.push(match s.op {
+                        0 => continue,
+                        1 => bridge(MINT, s.token, s.amount),
+                        2 => read(s.token, if s.account.is_zero() { self.account } else { s.account }),
+                        3 => pay(s.token, s.account, s.amount),
+                        4 => bridge("burn(address,address,uint256)", s.token, s.amount),
+                        _ => bail!("Unknown step."),
+                    });
+                }
+                entries
+            }
             Action::Deposit => vec![bridge(MINT, a, self.amount)],
             Action::ContractSwap => vec![
                 read(a, self.account),
@@ -193,18 +248,20 @@ impl Plan {
                 read(token, second),
                 read(token, self.account),
             ],
-            Action::Swap | Action::Transfer { .. } => {
+            Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. } => {
                 let tx = tx.context("missing signed L2 transaction")?;
                 ensure!(to_l1(address_of(&tx.auth.public_key)) == self.account, "wrong account");
                 ensure!(tx.body.ops == self.ops(d)?, "unexpected L2 operations");
-                let results = if matches!(self.action, Action::Swap) {
-                    [U256::ONE, U256::ONE, self.quote, U256::ONE, self.quote]
-                        .into_iter()
-                        .map(|n| L1CallResult { success: true, return_data: word_u256(n).to_vec() })
-                        .collect()
-                } else {
-                    Vec::new()
+                let words = match self.action {
+                    Action::Swap => vec![U256::ONE, U256::ONE, self.quote, U256::ONE, self.quote],
+                    Action::Release(_) => vec![U256::ONE],
+                    Action::Return(_) => vec![U256::ONE, self.amount],
+                    _ => vec![],
                 };
+                let results = words
+                    .into_iter()
+                    .map(|n| L1CallResult { success: true, return_data: word_u256(n).to_vec() })
+                    .collect();
                 vec![Input::L2Tx { tx, results }]
             }
         })
@@ -229,12 +286,19 @@ impl Plan {
         ensure!(mini_core::encode_inputs(&self.inputs(d, tx)?) == w.call_data, "unexpected calls or return values");
         let out = mini_core::execute_batch(&w.pre_state, &w.domain, w.call_data)?;
         ensure!(out.entries.iter().all(|e| e.success), "a call would fail");
+        if let Some(p) = &self.program {
+            p.report(&out)?;
+        }
         Ok(out)
     }
 
     pub fn encode(&self, batch: Batch) -> Result<Vec<u8>> {
         let amount = self.amount;
         Ok(match self.action {
+            Action::Builder => {
+                let p = self.program.as_ref().context("missing program")?;
+                mini_codec::deployAndRunCall { batch, nonce: p.nonce, steps: p.steps.clone() }.abi_encode()
+            }
             Action::Deposit => mini_codec::postAndDepositCall { batch, recipient: self.account, amount }.abi_encode(),
             Action::ContractSwap => mini_codec::postAndSwapCall {
                 batch,
@@ -244,7 +308,9 @@ impl Plan {
             .abi_encode(),
             // The deployed postSwap entry point accepts one immediate signed L2 transaction.
             // A transfer has no outgoing calls and no return data from an L1 pool.
-            Action::Swap | Action::Transfer { .. } => mini_codec::postSwapCall { batch }.abi_encode(),
+            Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. } => {
+                mini_codec::postSwapCall { batch }.abi_encode()
+            }
             Action::Pay { token, to } => mini_codec::payCall { batch, token, to, amount }.abi_encode(),
             Action::TopUp { token, first, second, a, b } => {
                 mini_codec::topUpPairCall { batch, token, first, second, target: amount, maxSpend: a + b }.abi_encode()
@@ -267,4 +333,92 @@ pub fn checked_address(value: &Value) -> Result<Address> {
 pub fn decode(bytes: &[u8]) -> Result<Witness<'_>> {
     ensure!(bytes.len() <= 32 * 1024, "witness too large");
     mini_core::decode_witness(bytes).map_err(|_| anyhow::anyhow!("invalid witness"))
+}
+
+fn a_token(d: &Deployment, t: usize) -> Result<Address> {
+    as_addr(&d.json[if t == 0 { "tokenA" } else { "tokenB" }])
+}
+
+pub struct Program {
+    address: Address,
+    nonce: B256,
+    hash: B256,
+    steps: Vec<BuilderStep>,
+}
+impl Program {
+    fn parse(d: &Deployment, snapshot: &Value, intent: &Value) -> Result<Self> {
+        let wallet = as_addr(&snapshot["wallet"])?;
+        let nonce = as_b256(&intent["nonce"])?;
+        ensure!(!wallet.is_zero() && !nonce.is_zero() && as_addr(&intent["user"])? == wallet, "Wrong wallet or nonce.");
+        let rows = intent["steps"].as_array().context("missing steps")?;
+        ensure!((1..=8).contains(&rows.len()), "Choose 1 to 8 steps.");
+        let mut steps = Vec::new();
+        let mut l1 = [U256::ZERO; 2];
+        let mut l2 = l1;
+        for (i, s) in rows.iter().enumerate() {
+            let op = u8::try_from(s["op"].as_u64().context("missing action")?)?;
+            let t = match s["token"].as_str() {
+                Some("A") => 0,
+                Some("B") => 1,
+                _ => bail!("Choose A or B."),
+            };
+            let token = a_token(d, t)?;
+            let n = U256::from_str_radix(s["amount"].as_str().context("missing amount")?, 10)?;
+            ensure!(n <= U256::from(10u128.pow(24)) && (op == 2 || !n.is_zero()), "Invalid step amount.");
+            let account = if s["to"].is_null() { Address::ZERO } else { checked_address(&s["to"])? };
+            ensure!(op == 2 || op == 3 || account.is_zero(), "Unexpected destination.");
+            match op {
+                0 => l1[t] += n,
+                1 => {
+                    ensure!(l1[t] >= n, "Step {} needs more faucet tokens.", i + 1);
+                    l1[t] -= n;
+                    l2[t] += n;
+                }
+                2 => {}
+                3 | 4 => {
+                    if op == 3 {
+                        ensure!(
+                            !account.is_zero()
+                                && account != wallet
+                                && ![BRIDGE, LEDGER].contains(&to_l2(account))
+                                && !d
+                                    .json
+                                    .as_object()
+                                    .context("deployment")?
+                                    .values()
+                                    .any(|v| as_addr(v).ok() == Some(account)),
+                            "Choose an L2 recipient."
+                        );
+                    }
+                    ensure!(l2[t] >= n, "Step {} needs a larger deposit.", i + 1);
+                    l2[t] -= n;
+                }
+                _ => bail!("Unsupported step."),
+            }
+            steps.push(BuilderStep { op, token, account, amount: n });
+        }
+        ensure!(l1 == [U256::ZERO; 2] && l2 == l1, "Use all new tokens before finishing.");
+        let hash = keccak256(steps.abi_encode());
+        let salt = keccak256((wallet, nonce, hash).abi_encode());
+        let address = as_addr(&d.json["builder"])?.create2(salt, as_b256(&d.json["programInitCodeHash"])?);
+        ensure!(steps.iter().all(|s| s.account != address), "Cannot send to the new contract.");
+        Ok(Self { address, nonce, hash, steps })
+    }
+    pub fn report(&self, out: &mini_core::BatchOutput) -> Result<Value> {
+        let mut entries = out.entries.iter();
+        let mut reads = vec![];
+        for (i, s) in self.steps.iter().enumerate() {
+            if s.op == 0 {
+                continue;
+            }
+            let entry = entries.next().context("missing call")?;
+            ensure!(entry.success, "Step {} failed.", i + 1);
+            if s.op == 2 {
+                let value = U256::from_be_slice(&entry.returnData);
+                ensure!(value >= s.amount, "Balance below the minimum at step {}.", i + 1);
+                reads.push(json!({"index":i,"value":value.to_string()}));
+            }
+        }
+        Ok(json!({"program":self.address.to_checksum(None),"planHash":self.hash,"reads":reads}))
+    }
 }

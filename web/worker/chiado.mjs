@@ -1,6 +1,7 @@
 // One fixed registry and allowlisted gateways. The browser pays gas. This server has no posting key and
 // cannot forward arbitrary RPC, accept a caller's deployment or sign an arbitrary digest.
 const topic = '0xdde7ee78c68677e0267cd245020f3c334b842c9b03a282260e162b1310732a93'
+const executed = '0xc5c2f776f28b49f033ae85d2587d9482f37236c6f58e5ef2d08ab62927b8a486'
 const consumed = '0xa17dc82da628b280737819918ee433b966773121ff974c081d8cbac4c6199d7d'
 const word = n => BigInt(n).toString(16).padStart(64, '0')
 const quantity = n => '0x' + BigInt(n).toString(16)
@@ -84,15 +85,20 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
     for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
       const to = Math.min(from + 4999,data.l1Block)
       const blocks = {fromBlock:quantity(from),toBlock:quantity(to)}
-      const gateways = d.payments ? [d.gateway,d.payments] : d.gateway
-      ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[topic]}]],
+      const gateways = [d.gateway,d.payments,d.builder].filter(Boolean)
+      ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[d.builder ? [topic,executed]:topic]}]],
         ['eth_getLogs',[{...blocks,address:d.eez,topics:[consumed,null,'0x'+word(d.rollupId)]}]])
     }
-    const logs = [], byTx = new Map()
+    const logs = [], byTx = new Map(), programs = new Map()
     for (let i=0; i<ranges.length; i+=10) {
       const pages = await rpc(ranges.slice(i,i+10))
       for (const [j,page] of pages.entries()) {
-        if (j % 2 === 0) logs.push(...page)
+        if (j % 2 === 0) {
+          for (const log of page) {
+            if (log.topics[0]===executed && log.address.toLowerCase()===d.builder?.toLowerCase()) programs.set(log.transactionHash,log)
+            else logs.push(log)
+          }
+        }
         else for (const log of page) {
           if (!byTx.has(log.transactionHash)) byTx.set(log.transactionHash,[])
           byTx.get(log.transactionHash).push(log)
@@ -100,7 +106,10 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
       }
     }
     // Include the actual EEZ execution evidence. Replay checks each event against its entry.
-    for (const log of logs) log.consumed = byTx.get(log.transactionHash) || []
+    for (const log of logs) {
+      log.consumed = byTx.get(log.transactionHash) || []
+      if (log.address.toLowerCase()===d.builder?.toLowerCase()) log.program=programs.get(log.transactionHash)
+    }
     data.logs = logs.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber))
   }
   const [check] = await rpc([['eth_getBlockByNumber',[head.number,false]]])
@@ -148,8 +157,8 @@ export async function handle(request, deployment, rpc, sign) {
     let body
     try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
     const {witness,intent} = body || {}
-    if (!wallet || !decimal(intent?.amount) || !addr(intent?.user) ||
-        !['deposit','fund','swap','demo','transfer','pay','topup'].includes(intent?.kind) || typeof witness !== 'string' ||
+    if (!wallet || (intent?.kind==='builder' ? !deployment.builder || !Array.isArray(intent.steps) || !hash(intent.nonce) : !decimal(intent?.amount)) || !addr(intent?.user) ||
+        !['deposit','fund','swap','demo','transfer','pay','topup','builder','release','return'].includes(intent?.kind) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
     if (['pay','topup'].includes(intent.kind) && (!deployment.payments || (intent.kind === 'topup' && !addr(intent.second))))

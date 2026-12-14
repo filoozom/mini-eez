@@ -297,7 +297,7 @@ impl Deployment {
     }
 
     pub fn is_gateway(&self, address: Address) -> bool {
-        ["gateway", "payments"].iter().any(|key| as_addr(&self.json[*key]).ok() == Some(address))
+        ["gateway", "payments", "builder"].iter().any(|key| as_addr(&self.json[*key]).ok() == Some(address))
     }
 
     /// The wallet-controlled CREATE2 account. This is separate from EEZ's L1 proxy

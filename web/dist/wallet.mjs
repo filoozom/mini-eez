@@ -3,6 +3,7 @@ import {quote} from './ui.mjs'
 const address = x => /^0x[0-9a-f]{40}$/i.test(x)
 const sleep = n => new Promise(resolve => setTimeout(resolve, n))
 const hex = data => '0x' + Array.from(data, b => b.toString(16).padStart(2,'0')).join('')
+const layers = kind => kind === 'release' || kind === 'return'
 const payment = kind => kind === 'pay' || kind === 'topup'
 const sending = kind => kind === 'transfer' || payment(kind)
 
@@ -45,7 +46,7 @@ export function networkSession(deployment, run, options={}) {
   function restore() {
     try {
       const saved = JSON.parse(globalThis.sessionStorage?.getItem(pendingKey()) || 'null')
-      if (saved && (['deposit','fund','proxyFund','swap','demo'].includes(saved.kind) || sending(saved.kind)) &&
+      if (saved && (['deposit','fund','proxyFund','swap','demo'].includes(saved.kind) || sending(saved.kind) || layers(saved.kind) || saved.kind==='builder') &&
           /^[1-9]\d{0,24}$/.test(saved.amount) && BigInt(saved.amount) <= 10n**24n &&
           [saved.hash,saved.expected].every(s => /^0x[\da-f]{64}$/i.test(s))) return saved
     } catch { /* Ignore invalid or unavailable tab storage. */ }
@@ -119,6 +120,13 @@ export function networkSession(deployment, run, options={}) {
     const latest = await api('state')
     if (wallet && latest.wallet?.toLowerCase() !== wallet.toLowerCase()) throw new Error('Wallet snapshot mismatch.')
     const data = await run({action:'live',snapshot:latest,deployment,seed})
+    if (wallet && data.l1Proxy) {
+      const read = async token => {
+        const result = await rpc('eth_call',[{to:token,data:'0x70a08231'+data.l1Proxy.slice(2).padStart(64,'0')},'0x'+latest.l1Block.toString(16)])
+        return String(BigInt(result))
+      }
+      data.custody = {address:data.l1Proxy,a:await read(deployment.tokenA),b:await read(deployment.tokenB)}
+    }
     snapshot = latest
     state = {...data,readOnly:latest.readOnly===true,localTest:Boolean(deployment.localTest),registrationBlock:deployment.registrationBlock,
       gateway:deployment.gateway}
@@ -149,6 +157,8 @@ export function networkSession(deployment, run, options={}) {
           if (batch.blockHash.toLowerCase() !== receipt.blockHash.toLowerCase() ||
               batch.wallet.toLowerCase() !== wallet.toLowerCase() || expected !== batch.settledRoot)
             throw new Error('The wallet receipt and replay disagree. Inspect activity before continuing.')
+          if (pending.kind==='builder' && batch.program?.toLowerCase()!==pending.program?.toLowerCase())
+            throw new Error('Check the program deployment in Activity before continuing.')
           remember(null)
           batch.gasUsed = Number(receipt.gasUsed)
           return {...data,receipt:{hash,status:'included'},index}
@@ -198,6 +208,17 @@ export function networkSession(deployment, run, options={}) {
     return Object.freeze({...intent,...checked,owner:first.owner,secondOwner:second?.owner})
   }
 
+  async function reviewProgram(steps) {
+    if (!wallet || pending || !state || state.readOnly || !deployment.builder) throw new Error('Connect a wallet on a signing-enabled site.')
+    const nonce=hex(crypto.getRandomValues(new Uint8Array(32)))
+    const intent={kind:'builder',user:wallet,root:state.root,nonce,steps}
+    const report=await run({action:'reviewProgram',intent,snapshot:{root:state.root,wallet}})
+    const data='0x80cecc3b'+wallet.slice(2).padStart(64,'0')+nonce.slice(2)+report.planHash.slice(2)
+    const result=await rpc('eth_call',[{to:deployment.builder,data},'latest'])
+    if (BigInt(result)!==BigInt(report.program)) throw new Error('The predicted contract address differs from the factory.')
+    return {...intent,...report}
+  }
+
   async function post(kind, amount, progress, transfer) {
     if (pending) return track(progress)
     if (state?.readOnly) throw new Error('Signing is disabled on this server.')
@@ -216,7 +237,11 @@ export function networkSession(deployment, run, options={}) {
     if (sending(kind) && (transfer?.kind !== kind || !from || transfer.user !== from.address ||
         transfer.amount !== String(amount) || transfer.root !== root))
       throw new Error('Account or balance changed. Review the transfer again.')
-    const intent = sending(kind) ? transfer : {
+    if (kind==='builder' && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==wallet))
+      throw new Error('Wallet or balance changed. Review again.')
+    if (layers(kind) && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==state.user.address ||
+        transfer.proxy!==state.l1Proxy || transfer.amount!==String(amount))) throw new Error('Review the move again.')
+    const intent = sending(kind) || kind==='builder' || layers(kind) ? transfer : {
       kind:kind === 'proxyFund' ? 'deposit' : kind,amount:String(amount),root,user:from.address,
       quote:quote(amount,state.pool).toString()
     }
@@ -226,21 +251,22 @@ export function networkSession(deployment, run, options={}) {
     progress('Checking the witness with the test attester.')
     const {proof,digest} = await api('attest',{intent,witness})
     const tx = await run({action:'finish',...request,witness,proof,digest})
-    const destination = payment(kind) ? deployment.payments : deployment.gateway
+    const destination = kind==='builder' ? deployment.builder : payment(kind) ? deployment.payments : deployment.gateway
     if (tx.to.toLowerCase() !== destination?.toLowerCase()) throw new Error('Unexpected transaction destination.')
     const params = {from:wallet,to:tx.to,data:tx.data,value:'0x0'}
     // Simulate the final signed EEZ post plus consumption via the wallet's RPC before approval.
     progress('Simulating the wallet call against the current L1 state.')
-    await rpc('eth_call',[params,'latest'])
+    const result = await rpc('eth_call',[params,'latest'])
+    if (kind==='builder' && BigInt(result)!==BigInt(transfer.program)) throw new Error('Unexpected deployed address.')
     if (await ensureWallet() !== root) throw new Error('State changed during simulation. Refresh and retry.')
     progress('Approve the transaction in your wallet to pay Chiado test gas.')
     const hash = await rpc('eth_sendTransaction',[params])
     if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Wallet did not return a transaction hash.')
-    remember({hash,expected:tx.root,kind,amount:String(amount)})
+    remember({hash,expected:tx.root,kind,amount:String(amount),program:transfer?.program,token:transfer?.token})
     return track(progress)
   }
 
-  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, post,
+  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, reviewProgram, post,
     get wallet(){return wallet},get newKey(){return newKey},
     get pending(){return pending?.hash},
     get pendingAction(){return pending && {action:pending.kind,n:BigInt(pending.amount)}}}

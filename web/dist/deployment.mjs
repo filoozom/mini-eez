@@ -20,5 +20,9 @@ export default {
   "proxyInitCodeHash": "0x77efe20d2ac5e0fed4ae28ca7ff316140c26a8effce177da30afccd995a05741",
   "payments": "0x0C6F939F793fCA9996D7274f1899Fc61A915043d",
   "accountInitCodeHash": "0xe8bc53797c1567f2946ed9cbe536735fcce5323a3a39c9ac72ba547ef6ef23f3",
-  "paymentsCodeSha256": "b7bbfcd42a398a89b8b2a664c645f1ed3d205e8fbcf939513fba499f607fd947"
+  "paymentsCodeSha256": "b7bbfcd42a398a89b8b2a664c645f1ed3d205e8fbcf939513fba499f607fd947",
+  "builder": "0xE1aBC70cA8b87eB37c1bd82858b7351DCd2B13A3",
+  "programInitCodeHash": "0x8465637ac790e529f4ab5922302f4b70049aad174d3bf041e5ac452b86f013ea",
+  "builderCodeSha256": "bf52fe714ad278916906e8a53a37d5f6ce14ec30fd621603d5716381101d6c9b",
+  "programCodeSha256": "6a949d16c57ff2130a2e2d76b2570348baffde7e1cb4fd64e8670815613d3322"
 }

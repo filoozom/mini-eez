@@ -60,6 +60,11 @@ pub fn request(req: Value) -> Result<Value> {
                 let signer = session.signer.as_ref().context("connect wallet")?;
                 plan.review_transfer(signer)
             }
+            Some("reviewProgram") => {
+                let data = mini_core::encode_inputs(&plan.inputs(&session.d, None)?);
+                let out = mini_core::execute_batch(&session.state, &session.d.domain(), &data)?;
+                plan.program.as_ref().context("expected program")?.report(&out)
+            }
             Some("build") => session.build(&plan),
             Some("finish") => session.finish(&plan, &req),
             _ => bail!("unknown action"),
@@ -141,6 +146,35 @@ impl Session {
             for (i, event) in consumed.iter().enumerate() {
                 trace["entries"][out.immediate_count + i]["consumptionLog"] = json!(as_u64(&event["logIndex"])?);
             }
+            if as_addr(&d.json["builder"]).ok() == Some(gateway) {
+                use mini_codec::{ProgramExecuted, SolEvent, SolValue, keccak256};
+                let l = &log["program"];
+                ensure!(
+                    l["address"] == log["address"]
+                        && l["transactionHash"] == log["transactionHash"]
+                        && l["blockHash"] == log["blockHash"]
+                        && as_u64(&l["logIndex"])? < as_u64(&log["logIndex"])?
+                        && l["removed"] != true,
+                    "Missing factory event."
+                );
+                let topics = l["topics"]
+                    .as_array()
+                    .context("missing program topics")?
+                    .iter()
+                    .map(as_b256)
+                    .collect::<Result<Vec<_>>>()?;
+                let e = ProgramExecuted::decode_raw_log(topics, &as_bytes(&l["data"])?)?;
+                let hash = keccak256(e.steps.abi_encode());
+                let salt = keccak256((e.wallet, e.nonce, hash).abi_encode());
+                ensure!(
+                    e.wallet == event.wallet
+                        && e.program == gateway.create2(salt, as_b256(&d.json["programInitCodeHash"])?),
+                    "Wrong program."
+                );
+                trace["program"] = json!(e.program.to_checksum(None));
+                trace["planHash"] = json!(hash);
+                trace["plan"]=json!(e.steps.iter().map(|s|json!({"op":s.op,"token":if as_addr(&d.json["tokenA"]).ok()==Some(s.token){"A"}else{"B"},"amount":s.amount.to_string(),"account":s.account})).collect::<Vec<_>>());
+            }
             trace["wallet"] = json!(event.wallet);
             trace["post"] = json!(post);
             trace["block"] = json!(block);
@@ -184,7 +218,7 @@ impl Session {
         };
         Ok(json!({"source":"Chiado gateway","live":true,"registry":d.eez,"chainId":d.chain_id,"rollupId":d.rollup_id,
             "root":root,"initialRoot":d.initial_root,"l1Block":snapshot["l1Block"],"blockHash":snapshot["blockHash"],
-            "vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"batches":batches}))
+            "l1Proxy":self.signer.as_ref().map(|s|d.proxy_of(s.address()).to_checksum(None)),"vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"batches":batches}))
     }
 
     fn build(&self, p: &Plan) -> Result<Value> {

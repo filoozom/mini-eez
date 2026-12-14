@@ -110,6 +110,10 @@ sol! {
     function pay(ProofSystemBatchPerVerificationEntries batch, address token, address to, uint256 amount) external;
     /// A target for each recipient and a cap on the combined debit.
     function topUpPair(ProofSystemBatchPerVerificationEntries batch, address token, address first, address second, uint256 target, uint256 maxSpend) external;
+    #[derive(Debug, PartialEq, Eq)]
+    struct BuilderStep { uint8 op; address token; address account; uint256 amount; }
+    function deployAndRun(ProofSystemBatchPerVerificationEntries batch, bytes32 nonce, BuilderStep[] steps) external returns(address);
+    event ProgramExecuted(address indexed wallet, address indexed program, bytes32 indexed nonce, BuilderStep[] steps);
     event BrowserBatch(address indexed wallet, bytes post, bytes32 settledRoot);
 
     /// `EEZ.executeL2Txs(rollupId)`.
