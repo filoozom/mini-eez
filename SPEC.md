@@ -318,9 +318,10 @@ Verified against the real contracts (`crates/codec/vectors/`) and live Chiado da
   entries do **not** emit `L2TxExecuted`, and they don't emit `ExecutionConsumed` either; they emit
   `L2ExecutionPerformed(rid, newRoot, …)` + `EntryExecuted(0, rollingHash)`. A deferred entry
   took effect iff a surviving `ExecutionConsumed(proxyEntryHash, rid, queueIndex)` log exists in
-  the same block. `queueIndex` is the entry's position among this batch's non-immediate
-  entries (they all go to `rid`'s queue). Deferred entries that are never consumed by the end of the
-  block are dropped. The next batch's `root_before` must be the live root.
+  the same block after this post and before the next post for this rollup. `queueIndex`
+  is the entry's position among this batch's non-immediate entries. A new post resets
+  that queue, even inside the same block. Drop leftover deferred entries at the next
+  post or at the end of the block. The next batch's `root_before` must be the live root.
 
 ## L1 behaviour (contracts)
 
@@ -426,13 +427,15 @@ devnet registry. Details are in `contracts/README.md`.
   on, takes `post_state.touched` as the key set, and sends `full.witness(keys)` (§7.3) to the
   prover; the ECDSA attester re-runs `mini_core::prove` on it before signing.
 - **Publication and reorgs.** Stage the full sync before publishing state, height, outcomes
-  and receipts. Check the registry root at each post and range end. After a transient error
+  and receipts. Process batches in block and log order. Check each gateway's emitted
+  settled root against that batch's replay, then the registry root against the final
+  replayed state of each affected block and range. After a transient error
   retry from the previous published state and skip composing that tick. A shorter chain
   or changed tip hash triggers a full replay. Mark orphaned inclusions `reorged` and allow
   identical bytes to be submitted again. Normal duplicate sends remain idempotent.
 - **Fatal derivation errors.** Derivation stops for entries that differ from
   `execute_batch(callData)`, replay failure, a root different from `EEZ.rollups(rid).root`,
-  more than one batch for this rollup in a block or an unsupported posting path.
+  unmatched consumptions or an unsupported posting path.
   Supported posts come from direct calls to EEZ and the configured `MiniGateway`,
   `MiniPayments`, `MiniFunctions` and historical `MiniBuilder` contracts. The caller bound in the public inputs is the direct sender
   or the particular contract that made the post. Transient RPC errors are retried.

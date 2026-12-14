@@ -7,11 +7,10 @@ import {transitionCase} from './stf.mjs'
 import deployment from './deployment.mjs'
 
 const same=(a,b)=>a && b && a.toLowerCase()===b.toLowerCase()
-const hash=s=>/^0x[0-9a-f]{64}$/i.test(s)
 const address=s=>/^0x[0-9a-f]{40}$/i.test(s)
 const zero='0x'+'0'.repeat(40)
 const blockscout='https://gnosis-chiado.blockscout.com/'
-const route=b=>'#explorer/'+b.post
+const route=b=>'#explorer/'+b.post+(b.previousGatewayLog==null?'':'@'+b.gatewayLog)
 const count=(n,label,plural=label+'s')=>n+' '+(n===1?label:plural)
 const sig=step=>step?.call?.method?.split('(')[0] || step?.op
 const amount=(n,symbol)=>format(n,18)+' '+symbol
@@ -566,7 +565,9 @@ export function explorer(state,path,run){
   const [id,part]=path
   const who=accounts(state)
   const list=!id || ['l1','l2','address'].includes(id)
-  const index=hash(id)?state.batches.findIndex(b=>same(b.post,id)):/^[1-9]\d*$/.test(id)?Number(id)-1:-1
+  const batchRoute=/^(0x[0-9a-f]{64})(?:@(\d+))?$/i.exec(id)
+  const index=batchRoute?state.batches.findIndex(b=>same(b.post,batchRoute[1]) &&
+    (batchRoute[2]==null || b.gatewayLog===Number(batchRoute[2]))):/^[1-9]\d*$/.test(id)?Number(id)-1:-1
   const b=state.batches[index]
   const focus=part==null?null:/^[1-9]\d*$/.test(part)?Number(part):-1
   const valid=b && path.length<=2 && (focus===null || (focus>0 && focus<=b.entries.length))

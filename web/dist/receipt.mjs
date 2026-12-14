@@ -74,6 +74,9 @@ export async function verifiedReceipt(receipt,b,inventory,run){
   for(const {index,address:emitter,topics,data} of logs){
     check(Number.isSafeInteger(index) && index>previous)
     previous=index
+    // A wallet may submit several gateway calls in one transaction. Their
+    // receipt is shared, but each batch ends at its own BrowserBatch log.
+    if(index<=(b.previousGatewayLog??-1) || (b.moreInTransaction && index>b.gatewayLog)) continue
     const [type,a,c,d]=topics
     if(emitter===b.poster && type===gateway) {
       check(!seenGateway && seenPost && index===b.gatewayLog && topics.length===2 &&

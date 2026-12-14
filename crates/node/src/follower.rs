@@ -4,7 +4,8 @@
 //! and `ExecutionConsumed`. A `BatchPosted` whose `rollupIds` contains ours gives the post tx
 //! hash. Recover the post from the direct transaction or the configured gateway’s receipt event.
 //! What took effect comes from that receipt (`L2TxSkipped`) and the same block's
-//! `ExecutionConsumed` logs; `mini_core::replay` then yields the post-block state, which must
+//! `ExecutionConsumed` logs, in log order up to the next post for the rollup.
+//! `mini_core::replay` yields each intermediate state. The final state of the block must
 //! equal `EEZ.rollups(rid).root` at that block.
 //!
 //! Reorgs: we follow `latest`; if the hash of the last processed block changes, everything is
@@ -161,38 +162,42 @@ impl Follower {
         reports: Option<&mut crate::explain::Reports>,
     ) -> Result<()> {
         let rid = self.d.rollup_id;
-        let mut posts = BTreeSet::new();
-        let mut consumed = BTreeMap::new();
-        for l in logs {
-            let (topics, data) = log_parts(l)?;
-            if topics.first() == Some(&mini_codec::BATCH_POSTED_TOPIC) {
-                if mini_codec::decode_batch_posted(&topics, &data).map_err(cdc)?.rollupIds.contains(&rid) {
-                    posts.insert(as_b256(&l["transactionHash"])?);
-                }
-            } else {
-                let c = mini_codec::decode_execution_consumed(&topics, &data).map_err(cdc)?;
-                if c.rollupId == rid {
-                    let k = (c.crossChainCallHash, u64::try_from(c.entryQueueIndex)?);
-                    consumed.insert(k, as_b256(&l["transactionHash"])?);
-                }
-            }
-        }
-        let Some(&post) = posts.first() else {
-            if !consumed.is_empty() {
-                return Err(fatal(format!("consumptions without a batch for rollup {rid} in block {n}")));
-            }
+        let posts = block_posts(rid, logs)?;
+        if posts.is_empty() {
             return Ok(());
-        };
+        }
         // Everything below is read at this exact block (the logs' block hash), so a reorg in the
         // middle of the derivation is a transient error, never a false "root mismatch".
         let bh = as_b256(&logs[0]["blockHash"])?;
         if logs.iter().any(|l| as_b256(&l["blockHash"]).ok() != Some(bh)) {
             bail!("block {n}: logs from different block hashes (reorg in progress)");
         }
-        if posts.len() != 1 {
-            return Err(fatal(format!("more than one batch for rollup {rid} in block {n}")));
+        let mut reports = reports;
+        for window in posts {
+            self.post(n, bh, window, receipts, reports.as_deref_mut())?;
         }
+        // eth_call at a block hash sees only its final root. Each gateway's own
+        // event and the next post's pre-root check the intermediate states.
+        let on_l1 = l1_root_at(&self.rpc, &self.d, json!({"blockHash": bh}))?;
+        let derived = root_of(&self.state);
+        if derived != on_l1 {
+            return Err(fatal(format!("derived root {derived} != L1 root {on_l1} after block {n}")));
+        }
+        self.height = n;
+        self.hash = Some(bh);
+        Ok(())
+    }
 
+    fn post(
+        &mut self,
+        n: u64,
+        bh: B256,
+        window: PostWindow,
+        receipts: &mut Vec<(B256, Value)>,
+        reports: Option<&mut crate::explain::Reports>,
+    ) -> Result<()> {
+        let rid = self.d.rollup_id;
+        let PostWindow { post, index, input, start, end, consumed } = window;
         let tx = self.rpc.call("eth_getTransactionByHash", json!([post]))?;
         ensure!(as_b256(&tx["blockHash"])? == bh, "post moved during sync");
         let receipt = self.rpc.receipt(post)?.context("post receipt missing")?;
@@ -204,9 +209,33 @@ impl Follower {
         let mut gateway_log = None;
         let mut program_log = None;
         let mut skipped = BTreeSet::new();
+        let mut seen_post = false;
         for l in receipt["logs"].as_array().context("post logs missing")? {
+            let position = as_u64(&l["logIndex"])?;
+            if position < start || position >= end {
+                continue;
+            }
             let (topics, data) = log_parts(l)?;
             let address = as_addr(&l["address"])?;
+            if position == index {
+                ensure!(
+                    address == self.d.eez
+                        && topics.first() == Some(&mini_codec::BATCH_POSTED_TOPIC)
+                        && mini_codec::decode_batch_posted(&topics, &data).map_err(cdc)?.sharedPublicInput == input,
+                    "inconsistent BatchPosted receipt"
+                );
+                seen_post = true;
+            }
+            // Skips occur during posting, before BatchPosted. The gateway and
+            // program events close the post, after all deferred calls.
+            if position < index {
+                if address == self.d.eez && topics.first() == Some(&mini_codec::L2TX_SKIPPED_TOPIC) {
+                    skipped.insert(usize::try_from(
+                        mini_codec::decode_l2tx_skipped(&topics, &data).map_err(cdc)?.entryIndex,
+                    )?);
+                }
+                continue;
+            }
             if self.d.is_gateway(address) && topics.first() == Some(&mini_codec::BROWSER_BATCH_TOPIC) {
                 ensure!(via.is_none(), "multiple gateway posts for this rollup");
                 gateway_log = Some(l);
@@ -219,12 +248,8 @@ impl Follower {
                     ensure!(program_log.replace(l).is_none(), "duplicate factory event");
                 }
             }
-            if address == self.d.eez && topics.first() == Some(&mini_codec::L2TX_SKIPPED_TOPIC) {
-                skipped
-                    .insert(usize::try_from(mini_codec::decode_l2tx_skipped(&topics, &data).map_err(cdc)?.entryIndex)?);
-            }
         }
-
+        ensure!(seen_post, "missing BatchPosted in receipt");
         let (poster, bytes) = if let Some((address, event)) = &via {
             (*address, event.post.to_vec())
         } else if as_addr(&tx["to"]).ok() == Some(self.d.eez) {
@@ -248,7 +273,10 @@ impl Follower {
             cd.clone(),
             batch.proofs.first().cloned().unwrap_or_default(),
         );
-        if batch != expected || skipped.iter().any(|&i| i >= imm) {
+        if batch != expected
+            || skipped.iter().any(|&i| i >= imm)
+            || mini_codec::batch_shared_public_input(&batch, &[], &[&[]], poster) != input
+        {
             return Err(fatal("post does not match mini batch layout".into()));
         }
         let effective = effective_flags(&batch.entries, imm, &skipped, &consumed.keys().copied().collect());
@@ -262,15 +290,14 @@ impl Follower {
         }
         let state = mini_core::replay(&self.state, &dom, cd, &effective).map_err(|e| fatal(format!("replay: {e}")))?;
 
-        let on_l1 = l1_root_at(&self.rpc, &self.d, json!({"blockHash": bh}))?;
-        if root_of(&state) != on_l1 {
-            return Err(fatal(format!("derived root {} != L1 root {on_l1} after block {n}", root_of(&state))));
-        }
+        let settled = root_of(&state);
         if let Some((_, event)) = &via {
-            ensure!(event.settledRoot == on_l1, "gateway root differs from EEZ");
-            ensure!(effective.iter().all(|ok| *ok), "incomplete gateway batch");
+            ensure!(event.settledRoot == settled, "gateway root differs from replay");
+            ensure!(
+                effective.iter().all(|ok| *ok) && consumers.iter().all(|tx| *tx == Some(post)),
+                "incomplete gateway batch"
+            );
         }
-        let hash = bh;
         if let Some(reports) = reports {
             let (mut report, witness) =
                 crate::explain::posted(&self.state, &self.d, poster, &batch, &effective, &consumers)?;
@@ -291,7 +318,8 @@ impl Follower {
             report["blockHash"] = json!(bh);
             report["post"] = json!(post);
             report["gasUsed"] = json!(as_u64(&receipt["gasUsed"])?);
-            report["settledRoot"] = json!(on_l1);
+            report["settledRoot"] = json!(settled);
+            report["postLog"] = json!(index);
             report["supply"] = crate::explain::supply_changes(&self.d, &self.state, &state)?;
             report["balances"] = crate::explain::account_balances(cd, &self.state, &state)?;
             reports.push(report, witness);
@@ -310,13 +338,19 @@ impl Follower {
             }
         }
         eprintln!(
-            "[follower] block {n}: batch {post} ({} entries, effective {:?}) root {on_l1}",
+            "[follower] block {n}: batch {post} ({} entries, effective {:?}) root {settled}",
             effective.len(),
             effective
         );
-        // commit only after every RPC read succeeded, so a transient error never double-applies
-        (self.state, self.height, self.hash) = (state, n, Some(hash));
-        self.outcomes.insert(post, Outcome { effective, block_hash: bh, consumers });
+        // derive() publishes the staged follower only after the whole sync succeeds.
+        self.state = state;
+        let outcome = self.outcomes.entry(post).or_insert_with(|| Outcome {
+            effective: Vec::new(),
+            block_hash: bh,
+            consumers: Vec::new(),
+        });
+        outcome.effective.extend(effective);
+        outcome.consumers.extend(consumers);
         Ok(())
     }
 }
@@ -345,9 +379,62 @@ fn log_parts(l: &Value) -> Result<(Vec<B256>, Vec<u8>)> {
     Ok((topics, as_bytes(&l["data"])?))
 }
 
+// EEZ replaces a rollup's queue on every post, even within one block. The same
+// (call hash, queue index) may therefore occur in several different batches.
+struct PostWindow {
+    post: B256,
+    index: u64,
+    input: B256,
+    start: u64,
+    end: u64,
+    consumed: BTreeMap<(B256, u64), B256>,
+}
+
+fn block_posts(rid: u64, logs: &[Value]) -> Result<Vec<PostWindow>> {
+    let mut ordered = BTreeMap::new();
+    for log in logs {
+        let index = as_u64(&log["logIndex"])?;
+        ensure!(log["removed"] != true && ordered.insert(index, log).is_none(), "removed or duplicate log");
+    }
+    let mut posts: Vec<PostWindow> = Vec::new();
+    for (index, log) in ordered {
+        let (topics, data) = log_parts(log)?;
+        if topics.first() == Some(&mini_codec::BATCH_POSTED_TOPIC) {
+            let event = mini_codec::decode_batch_posted(&topics, &data).map_err(cdc)?;
+            if event.rollupIds.contains(&rid) {
+                let start = if let Some(previous) = posts.last_mut() {
+                    previous.end = index;
+                    previous.index + 1
+                } else {
+                    0
+                };
+                posts.push(PostWindow {
+                    post: as_b256(&log["transactionHash"])?,
+                    index,
+                    input: event.sharedPublicInput,
+                    start,
+                    end: u64::MAX,
+                    consumed: BTreeMap::new(),
+                });
+            }
+        } else {
+            let event = mini_codec::decode_execution_consumed(&topics, &data).map_err(cdc)?;
+            if event.rollupId == rid {
+                let window =
+                    posts.last_mut().ok_or_else(|| fatal(format!("consumptions without a batch for rollup {rid}")))?;
+                let key = (event.crossChainCallHash, u64::try_from(event.entryQueueIndex)?);
+                if window.consumed.insert(key, as_b256(&log["transactionHash"])?).is_some() {
+                    return Err(fatal("duplicate deferred consumption".into()));
+                }
+            }
+        }
+    }
+    Ok(posts)
+}
+
 /// SPEC "L1 behaviour (codec)": immediate entry `k` took effect iff the post's receipt has no
 /// `L2TxSkipped(k)`; deferred entry `j` (queue position `q = j - imm`) iff the block has an
-/// `ExecutionConsumed(proxyEntryHash, rid, q)`.
+/// `ExecutionConsumed(proxyEntryHash, rid, q)` after this post and before the next for this rollup.
 pub fn effective_flags(
     entries: &[ExecutionEntry],
     imm: usize,
@@ -419,5 +506,50 @@ mod tests {
         let c = mini_codec::decode_execution_consumed(&t, &d).unwrap();
         assert_eq!((c.crossChainCallHash, c.rollupId, c.entryQueueIndex), (B256::repeat_byte(9), 5, U256::from(3)));
         assert!(mini_codec::decode_batch_posted(&t, &d).is_err());
+    }
+
+    #[test]
+    fn block_posts_follow_log_order_and_reset_queue_positions() {
+        use mini_codec::SolEvent;
+        let consumed = mini_codec::ExecutionConsumed {
+            crossChainCallHash: B256::repeat_byte(7),
+            rollupId: 5,
+            entryQueueIndex: U256::ZERO,
+        };
+        let log = |index: u8, tx: u8, post: Option<u64>| {
+            let event = match post {
+                Some(rollup) => {
+                    mini_codec::BatchPosted { sharedPublicInput: B256::repeat_byte(index), rollupIds: vec![rollup] }
+                        .encode_log_data()
+                }
+                None => consumed.encode_log_data(),
+            };
+            json!({
+                "topics": event.topics(), "data": event.data, "logIndex": format!("0x{index:x}"),
+                "transactionHash": B256::repeat_byte(tx),
+            })
+        };
+        // The middle post is unrelated. The last two batches share an L1 tx.
+        let mut events = vec![
+            log(3, 12, Some(5)),
+            log(4, 10, Some(6)),
+            log(6, 9, None),
+            log(9, 8, Some(5)),
+            log(10, 8, None),
+            log(12, 8, Some(5)),
+            log(13, 8, None),
+        ];
+        events.reverse();
+        let posts = block_posts(5, &events).unwrap();
+        assert_eq!(posts.len(), 3);
+        let key = (consumed.crossChainCallHash, 0);
+        assert_eq!(posts[0].post, B256::repeat_byte(12));
+        assert_eq!(posts[0].consumed[&key], B256::repeat_byte(9));
+        assert_eq!((posts[1].index, posts[1].end), (9, 12));
+        assert_eq!(posts[1].consumed[&key], B256::repeat_byte(8));
+        assert_eq!(posts[2].consumed[&key], B256::repeat_byte(8));
+        assert!(block_posts(5, &[log(2, 1, None)]).is_err());
+        events.push(log(14, 8, None));
+        assert!(block_posts(5, &events).is_err());
     }
 }

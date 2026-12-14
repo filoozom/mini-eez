@@ -94,37 +94,36 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
       ranges.push(['eth_getLogs',[{...blocks,address:gateways,topics:[topics]}]],
         ['eth_getLogs',[{...blocks,address:d.eez,topics:[consumed,null,'0x'+word(d.rollupId)]}]])
     }
-    const logs = [], byTx = new Map(), programs = new Map()
+    const events = []
     for (let i=0; i<ranges.length; i+=10) {
       const pages = await rpc(ranges.slice(i,i+10))
-      for (const [j,page] of pages.entries()) {
-        if (j % 2 === 0) {
-          for (const log of page) {
-            if (log.topics[0]===topic) logs.push(log)
-            else {
-              if (!log.topics[0] || log.topics[0]!==factories.get(log.address.toLowerCase()) || programs.has(log.transactionHash))
-                throw new Error('Unexpected deployment event.')
-              programs.set(log.transactionHash,log)
-            }
-          }
-        }
-        else for (const log of page) {
-          if (!byTx.has(log.transactionHash)) byTx.set(log.transactionHash,[])
-          byTx.get(log.transactionHash).push(log)
-        }
-      }
+      for (const page of pages) for (const log of page) events.push(log)
     }
-    // Include the actual EEZ execution evidence. Replay checks each event against its entry.
-    for (const log of logs) {
-      log.consumed = byTx.get(log.transactionHash) || []
-      if (factories.has(log.address.toLowerCase())) {
-        log.program=programs.get(log.transactionHash)
-        if (!log.program) throw new Error('Missing deployment event.')
-        programs.delete(log.transactionHash)
+    // logIndex orders the entire block. A smart wallet can submit multiple
+    // batches in one transaction. Each BrowserBatch ends its own sequence.
+    events.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber) || Number(x.logIndex)-Number(y.logIndex))
+    const logs = []
+    let tx, program, calls=[]
+    for (const log of events) {
+      if (log.transactionHash!==tx) {
+        if (program) throw new Error('Missing gateway event.')
+        tx=log.transactionHash
+        calls=[]
       }
+      const signature=log.topics[0], address=log.address.toLowerCase()
+      if (signature===consumed && address===d.eez.toLowerCase()) {
+        calls.push(log)
+      } else if (signature===topic) {
+        if (factories.has(address)!==Boolean(program)) throw new Error('Missing or unexpected deployment event.')
+        logs.push({...log,consumed:calls,program})
+        calls=[]
+        program=undefined
+      } else if (signature && signature===factories.get(address) && !program) {
+        program=log
+      } else throw new Error('Unexpected deployment event.')
     }
-    if (programs.size) throw new Error('Missing gateway event.')
-    data.logs = logs.sort((x,y) => Number(x.blockNumber)-Number(y.blockNumber))
+    if (program) throw new Error('Missing gateway event.')
+    data.logs = logs
   }
   const [check] = await rpc([['eth_getBlockByNumber',[head.number,false]]])
   if (check.hash !== head.hash) throw new Error('reorg')

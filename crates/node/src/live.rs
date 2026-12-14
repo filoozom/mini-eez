@@ -81,20 +81,37 @@ pub fn request(req: Value) -> Result<Value> {
 impl Session {
     fn sync(&mut self, snapshot: &Value) -> Result<Value> {
         let d = &self.d;
-        let mut batches = vec![];
-        let mut previous = d.registration_block.saturating_sub(1);
+        let mut batches: Vec<Value> = vec![];
+        let mut previous = None;
         for log in snapshot["logs"].as_array().context("gateway events missing")? {
             let block = as_u64(&log["blockNumber"])?;
+            let hash = as_b256(&log["blockHash"])?;
+            let position = as_u64(&log["logIndex"])?;
             let post = as_b256(&log["transactionHash"])?;
             let gateway = as_addr(&log["address"])?;
             ensure!(
-                block > previous
+                block >= d.registration_block
                     && block <= snapshot["l1Block"].as_u64().context("invalid head")?
                     && d.is_gateway(gateway)
                     && log["removed"] != true,
                 "invalid gateway log"
             );
-            previous = block;
+            let mut last_index = None;
+            let mut previous_gateway = None;
+            if let Some((height, index, block_hash, tx)) = previous {
+                ensure!(
+                    block > height || (block == height && hash == block_hash && position > index),
+                    "invalid gateway log order or block hash"
+                );
+                if block == height {
+                    last_index = Some(index);
+                    if post == tx {
+                        previous_gateway = Some(index);
+                        batches.last_mut().expect("previous batch")["moreInTransaction"] = json!(true);
+                    }
+                }
+            }
+            previous = Some((block, position, hash, post));
             let topics = log["topics"]
                 .as_array()
                 .context("gateway topics missing")?
@@ -120,7 +137,6 @@ impl Session {
             let deferred = &b.entries[out.immediate_count..];
             let consumed = log["consumed"].as_array().context("missing EEZ consumption events")?;
             ensure!(consumed.len() == deferred.len(), "incomplete EEZ consumption events");
-            let mut last_index = None;
             for (i, (entry, event)) in deferred.iter().zip(consumed).enumerate() {
                 let topics = event["topics"]
                     .as_array()
@@ -138,7 +154,7 @@ impl Session {
                         && as_u64(&event["blockNumber"])? == block
                         && event["removed"] != true
                         && last_index.is_none_or(|last| last < index)
-                        && index < as_u64(&log["logIndex"])?
+                        && index < position
                         && call.rollupId == d.rollup_id
                         && usize::try_from(call.entryQueueIndex)? == i
                         && call.crossChainCallHash == entry.proxyEntryHash,
@@ -154,8 +170,10 @@ impl Session {
                 trace["entries"][out.immediate_count + i]["consumptionLog"] = json!(as_u64(&event["logIndex"])?);
             }
             if crate::program::factory(d, gateway) {
+                let emitted = as_u64(&log["program"]["logIndex"])?;
+                ensure!(last_index.is_none_or(|i| i < emitted), "factory event out of order");
                 crate::program::annotate(d, log, &log["program"], event.wallet, &b.callData, &mut trace)?;
-                trace["programLog"] = json!(as_u64(&log["program"]["logIndex"])?);
+                trace["programLog"] = json!(emitted);
                 trace["programNonce"] = json!(as_b256(&log["program"]["topics"][3])?);
                 trace["programDataHash"] = json!(mini_codec::keccak256(as_bytes(&log["program"]["data"])?));
             }
@@ -165,8 +183,11 @@ impl Session {
             }
             trace["post"] = json!(post);
             trace["block"] = json!(block);
-            trace["blockHash"] = json!(as_b256(&log["blockHash"])?);
-            trace["gatewayLog"] = json!(as_u64(&log["logIndex"])?);
+            trace["blockHash"] = json!(hash);
+            trace["gatewayLog"] = json!(position);
+            if let Some(index) = previous_gateway {
+                trace["previousGatewayLog"] = json!(index);
+            }
             trace["gatewayDataHash"] = json!(mini_codec::keccak256(&event_data));
             // Equality with spec_batch above establishes one rollup, no blobs
             // and blockNumber = 0 (empty custom data). BatchPosted carries this

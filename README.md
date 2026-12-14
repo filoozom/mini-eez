@@ -203,10 +203,13 @@ It has no P2P.
   tx hash. The follower gets the `postAndVerifyBatch` calldata from a direct EEZ transaction
   or a `BrowserBatch` event from a configured gateway, payment router or factory. `batch.callData` holds our inputs.
   What took effect is read from that receipt's `L2TxSkipped` logs and from the same block's
-  `ExecutionConsumed(hash, rid, queueIndex)` logs. `mini_core::replay` then computes the new state.
+  `ExecutionConsumed(hash, rid, queueIndex)` logs. The follower processes posts in log order.
+  Each new post for the rollup resets its queue, so the same hash and index can occur in
+  different batches in one block. `mini_core::replay` computes each intermediate state.
   The node checks the batch layout and two invariants before publishing state and receipts together.
   - The posted entries must equal `execute_batch(callData)`.
-  - The derived root must equal `EEZ.rollups(rid).root` at that block. The follower also
+  - Each gateway's reported root must match its replay. The final state of the block
+    must match `EEZ.rollups(rid).root` at that block. The follower also
     compares roots at range boundaries, including ranges with no posts.
 
   If either check fails, the node exits. Reorgs: the node follows `latest`, and if the hash of the
@@ -432,7 +435,7 @@ Users send L2 txs with `mini-node send` and L1→L2 txs with `cast send --rpc-ur
 - The simulation fetches state slot by slot over RPC. Against the public Chiado RPC, one batch can
   take seconds, which can miss a 5 s slot. Use a local node.
 - Only one batch is in flight at a time, so throughput is at most one batch every 1–3 L1 blocks.
-- The follower understands direct EEZ posts and the configured wallet gateway. It expects
-  at most one batch per L1 block for this rollup.
+- The native follower supports direct EEZ posts and the configured gateway contracts.
+  Browser replay supports the configured gateways only. Both follow multiple posts in a block.
 - L2 tx nonces come from the L1-derived state. To send several txs from one account before they
   land, pass `--nonce`.

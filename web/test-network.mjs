@@ -1,10 +1,11 @@
 // End-to-end test against e2e/web.sh. Never accepts an upstream RPC or a user key.
 import {readFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {runtime} from './dist/runtime.mjs'
 import {networkSession} from './dist/wallet.mjs'
 import {unit} from './dist/ui.mjs'
-import {compile} from './test-compiler.mjs'
+import {compile,standard} from './test-compiler.mjs'
 import {examples} from './dist/solidity.mjs'
 import {verifiedReceipt} from './dist/receipt.mjs'
 
@@ -16,6 +17,17 @@ const rpc = async (method,params=[]) => {
   const out = await response.json()
   if (out.error) throw new Error([method,out.error.message,out.error.data?.toString()?.slice(0,90)].join(' '))
   return out.result
+}
+async function mined(hash){
+  for(let i=0;i<100;i++){
+    const receipt=await rpc('eth_getTransactionReceipt',[hash])
+    if(receipt){
+      assert.equal(receipt.status,'0x1')
+      return receipt
+    }
+    await new Promise(resolve=>setTimeout(resolve,50))
+  }
+  throw new Error('Timed out waiting for the local wallet receipt')
 }
 assert.match(await rpc('web3_clientVersion'),/^anvil/i)
 const [owner,,attester,user,other] = await rpc('eth_accounts')
@@ -129,8 +141,7 @@ for (const change of [a=>a.pop(),a=>a.reverse(),a=>a[0].address=d.vault,
 console.log('PASS  Browser replay matched every EEZ log and rejected missing, reordered or mismatched calls')
 
 // Exercise the actual signing boundary. These requests must never produce an attestation.
-const url = origin + '/api/attest?wallet=' + wallet
-const send = (body,originHeader=origin) => fetch(url,{
+const send = (body,originHeader=origin) => fetch(origin + '/api/attest?wallet=' + wallet,{
   method:'POST', headers:{Origin:originHeader,'Content-Type':'application/json','X-EEZ-Mini':'1'},
   body:JSON.stringify(body)
 })
@@ -376,3 +387,100 @@ for(const b of state.batches){
   }
 }
 console.log('PASS  Joined all L1 receipts to the L2 replay and rejected mismatched logs, roots and amounts')
+
+// Two reads of the same balance reuse queue index zero. The last transaction
+// writes, so neither intermediate root is the root eth_call sees at block end.
+async function prepareCall(text) {
+  const compiled=compile(text,d,state)
+  const {kind,user,root,nonce,steps,creationHash}=await session.reviewFunction(compiled)
+  const request={intent:{kind,user,root,nonce,steps,creationHash},snapshot:{root,wallet}}
+  const {witness}=run({action:'build',...request})
+  const response=await send({intent:request.intent,witness})
+  assert.equal(response.status,200)
+  const {proof,digest}=await response.json()
+  const {to,data}=run({action:'finish',...request,witness,proof,digest,creation:compiled.creation})
+  return {from:wallet,to,data,gas:'0x7fffff'}
+}
+const together=[]
+for(const name of ['check','check','send']) together.push(await prepareCall(examples[name]))
+const hashes=[]
+await rpc('evm_setAutomine',[false])
+try {
+  const startNonce=BigInt(await rpc('eth_getTransactionCount',[wallet,'latest']))
+  for(const [i,tx] of together.entries())
+    hashes.push(await rpc('eth_sendTransaction',[{...tx,nonce:'0x'+(startNonce+BigInt(i)).toString(16)}]))
+  await rpc('evm_mine')
+} finally {
+  await rpc('evm_setAutomine',[true])
+}
+const shared=await session.refresh()
+const group=shared.batches.slice(-3)
+assert.deepEqual(group.map(b=>b.post),hashes)
+assert.equal(new Set(group.map(b=>b.blockHash)).size,1)
+const [a,b]=group.map(batch=>batch.entries[0])
+assert.deepEqual(a.steps[0].call.args,b.steps[0].call.args)
+assert.equal(a.queueIndex,0)
+assert.equal(b.queueIndex,0)
+// Different single-use accounts make these two read hashes distinct.
+assert.notEqual(a.steps[0].call.source,b.steps[0].call.source)
+assert.equal(group[0].settledRoot,state.root)
+assert.equal(group[1].settledRoot,state.root)
+assert.equal(group[2].preRoot,state.root)
+assert.notEqual(group[2].settledRoot,state.root)
+assert.equal(group[2].settledRoot,shared.root)
+for(const batch of group){
+  const receipt=await (await fetch(origin+'/api/receipt?tx='+batch.post)).json()
+  await verifiedReceipt(receipt,batch,shared.inventory,run)
+  assert(batch.entries.every(e=>e.consumer===batch.post))
+}
+const latest=await (await fetch(origin+'/api/state')).json()
+for(const change of [
+  list=>list.splice(-3,2,list.at(-2),list.at(-3)),
+  list=>list.at(-2).blockHash='0x'+'cc'.repeat(32),
+  list=>list.at(-1).consumed=list.at(-2).consumed,
+  list=>list.at(-1).logIndex=list.at(-2).logIndex
+]){
+  const copy=structuredClone(latest)
+  change(copy.logs)
+  assert.throws(()=>read({action:'live',deployment:d,snapshot:copy}))
+}
+console.log('PASS  Three independent posts in one Anvil block, two identical reads and a final write')
+
+// A contract wallet can call the factory twice within a single receipt.
+// Both gateway events and both program events must survive the join.
+const fixture=standard({
+  language:'Solidity',
+  sources:{'Pair.sol':{content:`contract Pair {
+    function run(address target, bytes calldata first, bytes calldata second) external {
+      (bool ok,bytes memory response) = target.call(first);
+      require(ok, string(response));
+      (ok,response) = target.call(second);
+      require(ok, string(response));
+    }
+  }`}},
+  settings:{outputSelection:{'*':{'*':['evm.bytecode.object']}}}
+})
+const data='0x'+fixture.contracts['Pair.sol'].Pair.evm.bytecode.object
+const created=await rpc('eth_sendTransaction',[{from:owner,data,gas:'0x100000'}])
+wallet=(await mined(created)).contractAddress
+session.disconnect()
+state=await session.connect()
+const first=await prepareCall(examples.check), last=await prepareCall(examples.send)
+const pairData=execFileSync('cast',['calldata','run(address,bytes,bytes)',first.to,first.data,last.data],{encoding:'utf8'}).trim()
+const combinedTx={from:owner,to:wallet,data:pairData,gas:'0xffffff'}
+await rpc('eth_call',[combinedTx,'latest'])
+const combined=await rpc('eth_sendTransaction',[combinedTx])
+await mined(combined)
+const paired=await session.refresh()
+const parts=paired.batches.slice(-2)
+assert.deepEqual(parts.map(b=>b.post),[combined,combined])
+assert.equal(parts[0].moreInTransaction,true)
+assert.equal(parts[0].gatewayLog,parts[1].previousGatewayLog)
+assert.equal(parts[0].settledRoot,parts[1].preRoot)
+assert.equal(parts[1].settledRoot,paired.root)
+const combinedReceipt=await (await fetch(origin+'/api/receipt?tx='+combined)).json()
+for(const batch of parts) {
+  const {events}=await verifiedReceipt(combinedReceipt,batch,paired.inventory,run)
+  assert.equal(events.at(-1).index,batch.gatewayLog)
+}
+console.log('PASS  Two batches and two Solidity programs matched to their own logs in a single wallet receipt')
