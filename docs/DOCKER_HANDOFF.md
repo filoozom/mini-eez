@@ -21,6 +21,11 @@ and Compose 2.24.4+ for the test override. Use a fresh clone, review the commit
 and base-image digests, and keep unrelated users out of the Docker group. A
 daemon administrator can read the key and container memory.
 
+The web build uses BuildKit to download Solidity 0.8.34 from
+`binaries.soliditylang.org` and check its SHA-256 digest. The browser loads
+the compiler from the website on first use. Visitors need access to
+`sourcify.dev` for public source verification. The signer stays offline.
+
 ```bash
 git clone https://github.com/filoozom/mini-eez.git
 cd mini-eez
@@ -55,8 +60,9 @@ flowchart LR
     RPC -->|HTTPS| Chain["rpc.chiadochain.net"]
     API -.->|Unix socket only| Signer["Optional offline signer"]
     Key["Read-only secret file"] --> Signer
-    Wallet["Browser wallet"] -->|user approval and gas| Gateway["MiniGateway on Chiado"]
+    Wallet["Browser wallet"] -->|user approval and gas| Gateway["Gateway, payment router or Solidity factory on Chiado"]
     Browser -->|simulate and request approval| Wallet
+    Browser -.->|public source after deployment| Sourcify["Sourcify"]
 ```
 
 | Service | UID and GID | Access |
@@ -74,6 +80,11 @@ seccomp filter and the host's AppArmor or SELinux policy active. Never grant
 `privileged`, add capabilities, enable host namespaces, mount the Docker socket
 or bind the checkout into a service. The build contexts use allowlists. Prebuilt
 WASM lets the website start without Rust, Foundry or a second repository.
+The web image fetches Solc 0.8.34 from `binaries.soliditylang.org` during its build
+and checks a pinned SHA-256. It serves the compiler locally. The containers need
+no additional runtime egress. The browser submits the public Solidity source
+directly to `https://sourcify.dev` after deployment. Preserve the nginx CSP
+for same-origin workers, WebAssembly and this verification endpoint.
 
 ## Enable signing only on an authorized host
 
@@ -116,7 +127,8 @@ checks the witness, fixed deployment, allowed operations, account authority
 and root transition in Rust, then returns an ECDSA signature. It never accepts a
 digest for blind signing. Treat the API, RPC data and signer as trusted components.
 The browser verifies the result. The wallet simulates and posts a single transaction
-to `0xe4F988e289770407BbE39e303F48C6709F6bEA6e` and pays the test gas. No funded
+and pays test gas. The destination is the configured gateway, wallet payment
+router or Solidity factory, depending on the action. No funded
 server account is required. This is a trusted testnet demo with no production proof.
 
 ## Serve mineez.gcd.ovh
@@ -151,7 +163,7 @@ curl -fsS https://mineez.gcd.ovh/api/attester
 ```
 
 Check `readOnly`, then open [Swap](https://mineez.gcd.ovh/#swap), [Transfer](https://mineez.gcd.ovh/#transfer),
-[Multicall](https://mineez.gcd.ovh/#multicall) and
+[Builder](https://mineez.gcd.ovh/#builder), [Multicall](https://mineez.gcd.ovh/#multicall) and
 [Activity](https://mineez.gcd.ovh/#activity). The ML-DSA key lives in local site
 storage. The same wallet on localhost and on the public domain will see different
 L2 accounts. Clearing storage loses access. The L1 contract tab follows the
@@ -162,10 +174,10 @@ Ethereum address across browsers.
 Use the same Compose project, public origin and attester file as the running stack.
 The [signing setup](#enable-signing-only-on-an-authorized-host) defines `mini_signed`.
 From a clean checkout of `main`, review the incoming changes and rebuild the website,
-API and signer together. Rollup 5 now uses both the original gateway and the
-[payment router](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d).
-Older builds miss the router's events and stop with a root mismatch after the
-first spend. Update any native followers to the same code and deployment manifest.
+API and signer together. A restart by itself reuses the old images. Rollup 5
+also accepts transactions from the [Solidity factory](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272).
+Older builds miss its events and can stop with a root mismatch when a function
+changes L2 state. Update any native followers to the same code and manifest.
 
 ```bash
 git pull --ff-only
@@ -174,6 +186,9 @@ mini_signed up --build --wait
 mini_signed ps
 curl -fsS https://mineez.gcd.ovh/api/attester
 curl -fsS https://mineez.gcd.ovh/api/state | grep -F 0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e >/dev/null
+curl -fsS https://mineez.gcd.ovh/builder.mjs | grep compileFunction
+curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0xe3b259f44f2607997c51AA082114BC2bA27aB272
+curl -fsS https://mineez.gcd.ovh/api/state | grep -F 0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c >/dev/null
 curl -fsS https://mineez.gcd.ovh/transfer.mjs | grep setupTransfer
 curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0x0C6F939F793fCA9996D7274f1899Fc61A915043d
 ```
@@ -186,8 +201,11 @@ the signing overlay. The contracts are already deployed. Keep the existing signe
 rollup, browser storage and same-origin API. No public L2 RPC is required.
 See [wallet proxies and multicalls](../web/README.md#wallet-proxies-and-multicalls).
 
-Before spending any gas, open [Multicall](https://mineez.gcd.ovh/#multicall) and
-choose **Inspect all eight calls**. The example in block 24,457,533 should show
+Before spending any gas, open [Builder](https://mineez.gcd.ovh/#builder).
+Choose **Split 2 A** and **Check code**. Then choose **See Check funds on Chiado**
+for the [verified two-account read](BUILDER.md#reproduce-the-public-run).
+In [Multicall](https://mineez.gcd.ovh/#multicall) choose **Inspect all eight calls**.
+The example in block 24,457,533 should show
 both recipients reaching 0.5 A and eight applied entries. A separate read-only
 check, `node web/check-payments.mjs`, uses the public archive RPC from your
 checkout. It needs no key or change to the Docker egress rules. The site retries

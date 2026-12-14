@@ -5,12 +5,12 @@ protocol. The design is in [`SPEC.md`](SPEC.md). The state is a Merkle trie (`cr
 re-executed from a witness that holds only the trie paths it touches, and every batch is bound to its
 poster (`bindMsgSenderInPublicInput = true`).
 
-**[Website preview](docs/website.png) · [Multicall](docs/multicall.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
+**[Website preview](docs/website.png) · [Solidity editor](docs/BUILDER.md) · [Multicall](docs/multicall.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
 
 **Status, 14 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
 The website runs the Rust builder in WebAssembly. An optional service verifies
 the witness and signs with the registered test attester. Your browser wallet posts to
-the gateway or payment router and pays Chiado gas. Use test tokens only. Browser accounts sign with ML-DSA-44.
+the gateway, payment router or Solidity factory and pays Chiado gas. Use test tokens only. Browser accounts sign with ML-DSA-44.
 L1 trusts one ECDSA attester. The Zisk guest runs in the emulator. A production proof
 and live testing of the native sequencer's external bundle relay remain open.
 
@@ -26,6 +26,12 @@ Open [the website](http://127.0.0.1:8080/) and walk through the
 [architecture](http://127.0.0.1:8080/#architecture). [Inspect Chiado rollup 5](http://127.0.0.1:8080/#activity)
 or choose **Swap on Chiado** for a live quote. [Transfer tokens](http://127.0.0.1:8080/#transfer)
 opens the transfer form even before you connect.
+In [Builder](http://127.0.0.1:8080/#builder), write a Solidity function that calls MinEEZ
+from Chiado. Load **Split 2 A**, check the code and look at the L2 interfaces without
+connecting a wallet. A signing-enabled host can deploy and execute it in one transaction.
+The [walkthrough](docs/BUILDER.md) includes a [finalized two-account balance check](https://gnosis-chiado.blockscout.com/tx/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c).
+Run `node web/check-function.mjs --sourcify` to recompile and verify that example.
+
 The default stack needs no keys, login, build toolchain or extra checkout. It serves
 the checked-in WASM, replays Chiado events in your browser and checks the resulting root. Stop it with
 `docker compose --env-file /dev/null -f docker-compose.yaml down`.
@@ -55,7 +61,7 @@ and choose **Inspect all eight calls**. The keyless stack can display this recei
 To verify it directly against Chiado with Node 22+, run `node web/check-payments.mjs`.
 
 Existing installations should [update both services and the website](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation).
-Older clients only follow the original gateway and miss the new payment events.
+Older clients can miss payment and function events. Keep the website, signer and followers on the same release.
 
 [Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
 with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's
@@ -63,7 +69,7 @@ private `rpc` service reads Chiado L1. The website needs no public L2 RPC.
 
 The [website guide](web/README.md) covers the trust model, deployments, local server
 and tests. [Public addresses](contracts/deployments/chiado.json) and
-[all 17 deployment receipts](docs/chiado-receipts.json) are included for verification.
+[all 19 deployment receipts](docs/chiado-receipts.json) are included for verification.
 
 [Open the recorded demo](docs/demo.html) · [Try your own swaps](#try-your-own-swaps) · [Read the review and walkthrough](docs/REVIEW.md) · [Guest measurements](guest/README.md)
 

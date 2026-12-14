@@ -1,6 +1,6 @@
 # MinEEZ website
 
-[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Swap](http://127.0.0.1:8080/#swap) · [Transfer](http://127.0.0.1:8080/#transfer) · [Multicall](http://127.0.0.1:8080/#multicall) · [Live activity](http://127.0.0.1:8080/#activity)
+[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Swap](http://127.0.0.1:8080/#swap) · [Transfer](http://127.0.0.1:8080/#transfer) · [Builder](http://127.0.0.1:8080/#builder) · [Multicall](http://127.0.0.1:8080/#multicall) · [Live activity](http://127.0.0.1:8080/#activity)
 
 Start the [Docker stack](../docs/DOCKER_HANDOFF.md) from the repository root to use
 the links above. The [homepage](../docs/website.png) and [Chiado preview](../docs/chiado.png)
@@ -23,9 +23,20 @@ are public. Use test tokens only.
   After settlement, choose **Swap A for B** and approve the swap. Each approval is a
   zero-value transaction to the [gateway](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e).
   Check the network and gateway in the wallet. A mined revert still costs test gas.
+- **[Write a Solidity function](../docs/BUILDER.md).** Open **Builder** and choose **Send 1 A**.
+  Check the code in the browser or open **L2 contract interfaces** for the Solidity
+  signatures. On a signing-enabled host you can review all predicted returns, then
+  deploy and run the code on Chiado. Only newly minted test tokens can be spent.
+  The source, including comments and bound addresses, is public after verification.
+  Check the [finalized two-account read](https://gnosis-chiado.blockscout.com/tx/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c)
+  without signing or sending a transaction.
+- **Move between layers.** To hold real test ERC-20s on Chiado under your browser’s ML-DSA
+  key, choose the link below **Transfer**. The EEZ proxy on L1 holds the released tokens.
+  The same browser key can authorize a return through the vault.
 - **Activity.** Paste a full L2 address to find transfers involving that account.
   Open a batch to see calls, amounts, root changes, the attester, public inputs and
-  transaction links.
+  transaction links. For a Solidity function, **View Function.sol from Sourcify**
+  checks the returned runtime against the factory event and shows the verified source.
   Exported JSON also works with `python3 tools/replay.py <file> --html replay.html`.
 
 The L2 test key is a random ML-DSA-44 seed in local storage, scoped to this site,
@@ -208,8 +219,11 @@ avoids running a funded poster or coordinating a second transaction with a publi
 block builder. The native sequencer's bundle relay is a separate path. A stale
 root or quote requires a refresh. The dApp never submits a second wallet transaction
 automatically. Once the wallet returns a hash, the tab remembers the hash, expected
-root, amount and action in session storage. If you reload, reconnect the same wallet
-and choose **Check pending transaction** to continue. Closing the tab, blocking storage
+root, amount and action in session storage. For a submitted Solidity function, the
+tab also keeps the public editor text and contract hashes until the receipt is checked.
+If you reload, reconnect the same wallet and choose **Check pending transaction**
+to continue. The editor restores a submitted function only after recompiling it
+and matching both hashes. Closing the tab, blocking storage
 or replacing the transaction in the wallet can interrupt tracking. Check wallet
 history and **Activity** before trying again.
 
@@ -223,8 +237,8 @@ both types of posts. Long-running high-volume networks would need checkpoints.
 ## Published contracts
 
 The [address manifest](../contracts/deployments/chiado.json) and
-[receipts](../docs/chiado-receipts.json) identify rollup 5. The 17 deployment
-transactions cost 0.000010169855188488 test xDAI in total.
+[receipts](../docs/chiado-receipts.json) identify rollup 5. The 19 deployment
+transactions cost 0.000014935234545910 test xDAI in total.
 
 | Component | Public address or transaction |
 | --- | --- |
@@ -233,6 +247,9 @@ transactions cost 0.000010169855188488 test xDAI in total.
 | Gateway | [0xe4F988e289770407BbE39e303F48C6709F6bEA6e](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e) |
 | Payment router | [0x0C6F939F793fCA9996D7274f1899Fc61A915043d](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d) |
 | Payment router deployment | [Block 24,457,471](https://gnosis-chiado.blockscout.com/tx/0x8e09405d3094a44b87e047af6a32e7389412a6a635bb3cb60c3f018d23c22e44) |
+| Solidity factory | [0xe3b259f44f2607997c51AA082114BC2bA27aB272](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272) |
+| Solidity factory deployment | [Chiado transaction](https://gnosis-chiado.blockscout.com/tx/0x0f26cf9146630616991b9a38e7a299f14ee5f406cc3421e4ea9bd0f2d62899e8) |
+| Legacy plan factory | [0xE1aBC70cA8b87eB37c1bd82858b7351DCd2B13A3](https://repo.sourcify.dev/10200/0xE1aBC70cA8b87eB37c1bd82858b7351DCd2B13A3) |
 | Vault | [0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726](https://gnosis-chiado.blockscout.com/address/0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726) |
 | AMM | [0x1B454a17Dc86D942f19F08AADbdC43E43509C586](https://gnosis-chiado.blockscout.com/address/0x1B454a17Dc86D942f19F08AADbdC43E43509C586) |
 | Proof system | [0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2](https://gnosis-chiado.blockscout.com/address/0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2) |
@@ -249,10 +266,17 @@ Run commands from the repository root. The read-only preview uses Node 22+ and t
 node web/dev.mjs                 # http://127.0.0.1:4188
 node web/test-browser.mjs        # exercise the distributed WASM with no sockets
 node web/test-rpc.mjs            # check read retries without a network
+node web/test-solidity.mjs       # compile the examples and check EVM discovery, witnesses and calldata
+node web/check-function.mjs --sourcify  # recompile the live example and verify both return values
 node web/check-chiado.mjs        # read-only verification against the public RPC
 node web/check-payments.mjs      # verify the four finalized payments demo receipts
 python3 tools/test_compose.py    # isolated Docker test, local daemon and no operator key
 ```
+
+The Node preview and Solidity checks fetch the official browser build of Solc 0.8.34
+into `web/.cache` on first use and check its SHA-256 against the [pinned digest](solc.mjs).
+Docker performs the same check at image build time. Visitors fetch the compiler
+from the website only when compiling. The site does not send source to a compiler service.
 
 For a rebuild, use the [repository prerequisites](../README.md#run-it-without-a-network)
 plus the WASI target. The WASM build is independent of the offline Forge fixture.
@@ -261,7 +285,7 @@ plus the WASI target. The WASM build is independent of the offline Forge fixture
 rustup target add wasm32-wasip1
 web/build.sh
 WITH_WEB=1 tools/verify.sh       # includes the WASM rebuild, proof and replay tests
-e2e/web.sh --test                # nine disposable Anvil transactions and independent replay
+e2e/web.sh --test                # 15 disposable Anvil transactions and independent replay
 e2e/web.sh --compose             # also test the isolated signer with a real eight-call witness
 ```
 

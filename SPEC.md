@@ -433,8 +433,8 @@ devnet registry. Details are in `contracts/README.md`.
 - **Fatal derivation errors.** Derivation stops for entries that differ from
   `execute_batch(callData)`, replay failure, a root different from `EEZ.rollups(rid).root`,
   more than one batch for this rollup in a block or an unsupported posting path.
-  Supported posts come from direct calls to EEZ and the configured `MiniGateway` and
-  `MiniPayments` contracts. The caller bound in the public inputs is the direct sender
+  Supported posts come from direct calls to EEZ and the configured `MiniGateway`,
+  `MiniPayments`, `MiniFunctions` and historical `MiniBuilder` contracts. The caller bound in the public inputs is the direct sender
   or the particular contract that made the post. Transient RPC errors are retried.
 - **Verified by the e2e.** The `ExecutionConsumed.entryQueueIndex` = position-among-this-batch's-deferred-entries
   rule from "L1 behaviour (codec)" was confirmed against the live registry code on the fork: 4
@@ -454,6 +454,9 @@ The WebAssembly builder accepts these intents for the configured deployment.
 | Transfer | ML-DSA-44 signed `Transfer` to an L2 recipient, including a wallet proxy | 1 immediate, 0 L1 calls |
 | Pay | The Chiado wallet's proxy calls `LEDGER.transfer` | 1 deferred |
 | Top up | The same proxy reads three balances, sends two payments and checks the balances | 8 deferred |
+| Release | The browser key burns L2 units and receives ERC-20s through its own EEZ proxy on L1 | 1 immediate, 1 L1 call |
+| Return | The same key approves the vault and returns ERC-20s from that proxy to L2 | 1 immediate, 2 L1 calls |
+| Solidity | The factory deploys code and an account, then the code consumes the account's agreed calls | 1–8 deferred |
 
 The private signer takes the chain, rollup, registry, verification key, vault and
 allowed posters from its deployment. The API reads the current root and, for swaps,
@@ -463,8 +466,9 @@ including account authority, nonce, calldata and expected results, before signin
 The browser independently checks the returned digest and recovers the signer. It asks
 the wallet to simulate the complete gateway transaction before requesting a gas payment.
 
-`MiniGateway` handles deposits, immediate transfers and both swap paths. `MiniPayments`
-handles pay and top-up. Both check the envelope, post with `bindMsgSenderInPublicInput = true`
+`MiniGateway` handles deposits, immediate transfers, moves between layers and both swap paths.
+`MiniPayments` handles pay and top-up. `MiniFunctions` handles compiled Solidity.
+The posters check the envelope, post with `bindMsgSenderInPublicInput = true`
 and execute all required consumers in the same wallet transaction. The per-wallet L1
 swap demo uses CREATE2 and is deployed on its first swap. Each poster checks the final
 registry root and emits `BrowserBatch(wallet, post, settledRoot)` with the inner EEZ
@@ -472,12 +476,41 @@ calldata. A revert rolls back the post, token transfers and consumer effects tog
 The wallet still pays gas for a mined revert.
 
 The native follower associates that event with the EEZ receipt, checks settlement logs
-and replays the inner post. The browser scans both configured posters. For each deferred
+and replays the inner post. The browser scans the configured posters. For each deferred
 entry it requires an `ExecutionConsumed` event from EEZ for the same block, transaction,
 rollup, call hash and queue position, in order before `BrowserBatch`. It checks the
 resulting root against the registry before building. If another poster
 changes the root, browser replay stops. The gateway path does not require an external
 L1 bundle relay. The separate native relay supports partial settlement and retry.
+
+### Solidity functions on Chiado
+
+The [editor](docs/BUILDER.md) compiles one Solidity free function in the browser.
+The wrapper invokes it once. The browser executes the runtime against a copy of the
+replayed state using revm and the L2 batch builder to discover the actual calls.
+Solidity branches can depend on L2 return values. Discovery has a local gas bound.
+The wallet also runs the complete factory call through `eth_call` before approval.
+
+`MiniFunctions` derives a new `MiniFunctionAccount` via CREATE2. Its salt is
+`keccak256(abi.encode(wallet, nonce, keccak256(creation)))`. The account creates
+the program with nonce 1. Its public address is the caller of the L2 ledger and
+the value of `msg.sender` in the program. The factory posts the attested batch,
+then asks the account to call the program. No delegate call is involved.
+The account accepts calls only from that program while it runs, in the agreed order.
+The editor permits up to eight executed calls including faucet mints. Each deposit
+or withdrawal consumes one bridge entry sourced by the vault. Each balance read or
+transfer consumes one ledger entry sourced by the account. The faucet itself
+is L1-only. The account tracks fresh L1 and L2 budgets per token and requires
+both budgets to end at zero.
+
+The signer checks typed calls and their corresponding state transition. The signed
+digest binds the EEZ inputs and poster. It does not certify arbitrary source code.
+The public factory accepts caller-supplied creation code outside the editor too.
+`FunctionExecuted` records the wallet, program, nonce, account, code hashes and calls.
+The browser and native history reconstruct the account and program addresses and
+compare the encoded L2 inputs with the posted calldata. The browser checks the
+reviewed hashes and reads the actual runtime from the wallet RPC. Sourcify source
+verification happens after settlement. Old `MiniBuilder` events remain replayable.
 
 ### Wallet proxy payments
 
