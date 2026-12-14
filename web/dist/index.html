@@ -37,12 +37,12 @@
           <div class="pitch">
             <div class="eyebrow"><span class="slashes"></span>Synchronous rollup</div>
             <h1>One swap,<br><em>two chains.</em></h1>
-            <p>MinEEZ runs a rollup in your browser. Trade test tokens on Gnosis Chiado and use the result on L2 in the same block.</p>
+            <p>MinEEZ runs a rollup in your browser. Swap test tokens on Gnosis Chiado and use the result on L2 in the same block, or send tokens directly to another L2 account.</p>
             <div class="actions">
               <a class="button primary" href="#swap">Swap on Chiado</a>
-              <a class="button light" href="#architecture">
-                <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.2 6.6v6.8l5-3.4Z" stroke-width="1" fill="currentColor"/></svg>
-                How it works
+              <a class="button light" href="#transfer">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+                Transfer tokens
               </a>
             </div>
           </div>
@@ -114,7 +114,7 @@
             <details open><summary>Does my account follow my wallet?</summary>
               <p><strong>L2 account.</strong> MinEEZ generates a random key for each connected wallet and stores it in this browser profile on this site. Reloading keeps it. The same wallet in another browser, profile or domain gets a different L2 address.</p>
               <p>Connect and compare <strong>Your L2 address</strong> with the address you saved. <strong>Check key</strong> tests whether the key for the displayed address can still sign locally. It costs no gas.</p>
-              <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Choose <strong>Send</strong> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
+              <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Open <a class="text" href="#transfer">Transfer</a> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
               <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
               <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
             </details>
@@ -136,7 +136,13 @@
     </section>
     <section id="swap" class="app-page wrap" hidden>
       <div class="page-title">
-        <div><div class="eyebrow"><span class="slashes"></span>Rollup dApp</div><h1>Swap &amp; send</h1></div>
+        <div>
+          <div class="eyebrow"><span class="slashes"></span>Rollup dApp</div>
+          <h1 class="app-actions">
+            <a href="#swap" id="swap-tokens">Swap</a>
+            <a href="#transfer" id="send-tokens">Transfer</a>
+          </h1>
+        </div>
         <div class="actions" id="wallet-tools">
           <button class="button light small" id="refresh">Refresh</button>
           <button class="button dark small" id="wallet">Connect wallet</button>
@@ -154,9 +160,6 @@
         <div class="actions">
           <button type="button" class="button light small" id="copy-address">Copy address</button>
           <button type="button" class="button light small" id="check-key" title="Sign and verify a local test message without gas">Check key</button>
-          <button type="button" class="button primary small" id="send-tokens" aria-haspopup="dialog">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>Send
-          </button>
         </div>
         <p id="key-result" role="status"></p>
       </section>
@@ -196,6 +199,28 @@
             <p id="signing-notice" hidden>Clicking Swap signs the L2 order and sends it to the attester. Declining the wallet prompt stops your wallet from posting, but cannot revoke that L2 signature.</p>
             <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
           </form>
+          <form id="send-form" class="panel" aria-labelledby="send-heading" novalidate hidden>
+            <div class="row">
+              <h2 id="send-heading">Send on L2</h2>
+              <button id="transfer-faucet" type="button" class="text" disabled>+ Add test A</button>
+            </div>
+            <div class="tabs" role="group" aria-label="Token to send">
+              <button type="button" data-token="A" aria-pressed="true"><span class="coin a">A</span> Token A</button>
+              <button type="button" data-token="B" aria-pressed="false"><span class="coin b">B</span> Token B</button>
+            </div>
+            <div class="token-field">
+              <div class="row">
+                <label for="send-amount">Amount</label>
+                <div class="balance"><span id="send-balance">Balance —</span> <button type="button" id="send-max" class="max" disabled>Max</button></div>
+              </div>
+              <input id="send-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="send-balance">
+            </div>
+            <label for="send-to">Recipient’s MinEEZ L2 address</label>
+            <textarea id="send-to" rows="2" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip"></textarea>
+            <p id="send-tip">Paste the address from the recipient’s L2 account. Using an Ethereum wallet address can leave tokens inaccessible.</p>
+            <p id="send-error" role="alert"></p>
+            <button id="review-transfer" class="button primary wide" disabled>Loading rollup…</button>
+          </form>
           <div id="transaction-status">
             <div id="progress" role="status" aria-live="polite"></div>
             <button id="check-pending" type="button" class="button light wide" hidden>Check pending transaction</button>
@@ -206,6 +231,10 @@
           <p id="trace-description"></p>
           <ol id="trace" class="timeline"></ol>
           <div id="last-result"></div>
+          <div id="receive-tip" hidden>
+            <h3>Receiving in another browser?</h3>
+            <p>Connect there and choose <strong>Copy address</strong> under <strong>Your L2 address</strong>. Each browser profile gets its own key, even with the same Ethereum wallet. Refresh after the transfer to see the new balance.</p>
+          </div>
         </div>
       </div>
       <p class="wallet-info" id="wallet-info" hidden></p>
@@ -235,7 +264,7 @@
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>Min<span>EEZ</span></b></a>
       <span>Experimental rollup · Test tokens only</span>
-      <a href="#architecture">Architecture</a><a href="#swap">Swap &amp; send</a><a href="#activity">Activity</a>
+      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#transfer">Transfer</a><a href="#activity">Activity</a>
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>
@@ -252,25 +281,8 @@
     </form>
   </dialog>
   <dialog id="send" aria-labelledby="send-title">
-    <div class="row"><h2 id="send-title" tabindex="-1">Send on L2</h2><button class="close" aria-label="Close transfer">×</button></div>
-    <form id="send-form" novalidate>
-      <label for="send-to">Recipient’s MinEEZ L2 address</label>
-      <input id="send-to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip">
-      <p id="send-tip">Paste the address from the other browser’s L2 account. Ethereum wallet addresses look similar and can leave tokens inaccessible.</p>
-      <div class="tabs" role="group" aria-label="Token to send">
-        <button type="button" data-token="A" aria-pressed="true"><span class="coin a">A</span> Token A</button>
-        <button type="button" data-token="B" aria-pressed="false"><span class="coin b">B</span> Token B</button>
-      </div>
-      <div class="row">
-        <label for="send-amount">Amount</label>
-        <button type="button" id="send-max" class="text">Max</button>
-      </div>
-      <input id="send-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="send-balance">
-      <p id="send-balance"></p>
-      <p id="send-error" role="alert"></p>
-      <button id="review-transfer" class="button primary wide">Review transfer</button>
-    </form>
-    <section id="send-review" hidden>
+    <div class="row"><h2 id="send-title" tabindex="-1">Review transfer</h2><button class="close" aria-label="Close transfer">×</button></div>
+    <section id="send-review">
       <div id="send-total"></div>
       <dl>
         <dt>From your L2 account</dt><dd id="send-from"></dd>

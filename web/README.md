@@ -1,6 +1,6 @@
 # MinEEZ website
 
-[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Chiado](http://127.0.0.1:8080/#chiado) · [Live activity](http://127.0.0.1:8080/#chiado/activity)
+[Overview](http://127.0.0.1:8080/) · [Architecture](http://127.0.0.1:8080/#architecture) · [Swap](http://127.0.0.1:8080/#swap) · [Transfer](http://127.0.0.1:8080/#transfer) · [Live activity](http://127.0.0.1:8080/#chiado/activity)
 
 Start the [Docker stack](../docs/DOCKER_HANDOFF.md) from the repository root to use
 the links above. The [homepage](../docs/website.png) and [Chiado preview](../docs/chiado.png)
@@ -40,6 +40,10 @@ the A to B demo only. Test balances have no redemption value.
 
 ## Send test tokens between browsers
 
+Open **Transfer tokens** on the homepage or select **Transfer** next to **Swap**.
+The form and transfer path are visible before you connect. Connecting preserves
+your draft. A read-only installation shows the form with sending disabled.
+
 These [identity](../docs/identity.png) and [transfer review](../docs/transfer.png)
 screenshots use disposable accounts on a local test chain.
 
@@ -47,7 +51,7 @@ screenshots use disposable accounts on a local test chain.
    and use **Check key**. Copy **Your L2 address** with **Copy address**. The account
    can receive tokens before it has made a deposit. The receiver pays no gas.
 2. In the **original browser**, check the sender’s address and balance. Choose
-   **Send**, paste the recipient’s MinEEZ L2 address and enter an amount of A or B.
+   **Transfer**, paste the recipient’s MinEEZ L2 address and enter an amount of A or B.
    The maximum per transfer is 1,000,000 tokens with up to 18 decimal places.
 3. Choose **Review transfer**. Compare both full addresses and the exact amount.
    Reviewing and cancelling here are local. A valid address alone cannot establish

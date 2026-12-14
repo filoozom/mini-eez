@@ -1,4 +1,4 @@
-import {$, $$, amount, format, press, show, unit} from './ui.mjs'
+import {$, $$, amount, format, press, unit} from './ui.mjs'
 
 // Use the verified replay for the receipt, including after a tab reload.
 export function transferOf(batch, history) {
@@ -12,75 +12,99 @@ export function transferOf(batch, history) {
   return {from:entry.sender,to:step.to,amount:format(step.amount,18) + ' ' + token.symbol}
 }
 
-export function setupTransfer(live, getState, submit) {
+export function setupTransfer(live, {connect, submit, preview}) {
   const dialog = $('#send')
   const form = $('#send-form')
   const input = $('#send-amount')
   const recipient = $('#send-to')
+  const review = $('#review-transfer')
   const error = $('#send-error')
-  let token, reviewed
-  const balance = () => getState().user[token.toLowerCase()]
+  let token = 'A', user, reviewed, checking = false, locked = false
+  const balance = () => BigInt(user[token.toLowerCase()])
 
-  function choose(symbol) {
-    token = symbol
-    press('[data-token]','token',symbol)
-    $('#send-balance').textContent = 'Available ' + format(balance(),18) + ' ' + token
+  function showBalance() {
+    const label = $('#send-balance')
+    label.textContent = user ? 'Balance ' + format(balance()) + ' ' + token : 'Balance —'
+    label.title = user ? format(balance(),18) + ' ' + token : ''
+    $('#send-max').disabled = locked || !user || !balance()
+  }
+  function changed() {
+    error.textContent = ''
+    preview()
+  }
+  function reset() {
+    reviewed = null
+    if (dialog.open) dialog.close()
+    form.reset()
     error.textContent = ''
   }
-  function edit() {
-    reviewed = null
-    $('#send-title').textContent = 'Send on L2'
-    show(form,true)
-    show($('#send-review'),false)
-    if (dialog.open) recipient.focus()
+  function render({owner, busy, pending, readOnly, ready, keyProblem}) {
+    // A disconnected visitor can draft a transfer. Never reuse an earlier sender’s draft.
+    if (user && user.address !== owner?.address) {
+      reset()
+      token = 'A'
+      press('[data-token]','token',token)
+    }
+    user = owner
+    locked = Boolean(busy || pending || keyProblem)
+    for (const el of form.querySelectorAll('input, textarea, [data-token]')) el.disabled = locked
+    showBalance()
+    review.disabled = locked || checking || !ready || readOnly
+    review.textContent = !ready ? (busy ? 'Loading rollup…' : 'Rollup unavailable') :
+      pending ? 'Transaction pending' : busy ? 'Processing…' : readOnly ? 'Sending disabled on this site' :
+      keyProblem ? 'Check your L2 key' : !user ? 'Connect wallet' : 'Review transfer'
+    if (dialog.open && (form.hidden || review.disabled || !user)) dialog.close()
   }
-  $('#send-tokens').onclick = () => {
-    form.reset()
-    edit()
-    choose(BigInt(getState().user.a) ? 'A' : BigInt(getState().user.b) ? 'B' : 'A')
-    dialog.showModal()
-    recipient.focus()
+  for (const button of $$('[data-token]')) button.onclick = () => {
+    token = button.dataset.token
+    press('[data-token]','token',token)
+    showBalance()
+    changed()
   }
-  for (const button of $$('[data-token]')) button.onclick = () => choose(button.dataset.token)
   $('#send-max').onclick = () => {
     const max = 1_000_000n * unit
-    input.value = format(BigInt(balance()) > max ? max : balance(),18)
-    error.textContent = ''
+    input.value = format(balance() > max ? max : balance(),18)
+    changed()
   }
-  form.oninput = () => { error.textContent = '' }
+  form.oninput = changed
   form.onsubmit = async event => {
     event.preventDefault()
-    const review = $('#review-transfer')
-    if (review.disabled) return
+    if (form.hidden || review.disabled || checking) return
+    if (!user) return connect()
+    checking = true
     review.disabled = true
     try {
       const intent = await live.reviewTransfer(amount(input.value),token,recipient.value.trim())
-      if (!dialog.open || intent.token !== token || intent.amount !== String(amount(input.value)) ||
+      if (form.hidden || locked || intent.user !== user?.address || intent.token !== token ||
+          intent.amount !== String(amount(input.value)) ||
           intent.to.toLowerCase() !== recipient.value.trim().toLowerCase()) return
       reviewed = intent
-      $('#send-title').textContent = 'Review transfer'
       $('#send-total').textContent = format(intent.amount,18) + ' ' + intent.token
       $('#send-from').textContent = intent.user
       $('#send-recipient').textContent = intent.to
-      show(form,false)
-      show($('#send-review'),true)
+      dialog.showModal()
       $('#send-title').focus({preventScroll:true})
       dialog.scrollTop = 0
     } catch (e) {
       error.textContent = e.message
-    } finally { review.disabled = false }
+    } finally {
+      checking = false
+      review.disabled = locked
+    }
   }
-  $('#edit-transfer').onclick = edit
-  $('#confirm-transfer').onclick = () => {
-    if (!reviewed || !dialog.open) return
-    const intent = reviewed
-    reviewed = null
+  $('#edit-transfer').onclick = () => {
     dialog.close()
+    recipient.focus()
+  }
+  $('#confirm-transfer').onclick = () => {
+    if (!reviewed || !dialog.open || locked || form.hidden) return
+    const intent = reviewed
+    reset()
     submit(intent)
   }
   dialog.onclose = () => {
     reviewed = null
-    form.reset()
-    for (const el of $$('#send-total, #send-from, #send-recipient, #send-balance')) el.textContent = ''
+    for (const el of $$('#send-total, #send-from, #send-recipient')) el.textContent = ''
   }
+  return {render}
 }

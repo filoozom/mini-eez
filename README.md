@@ -24,7 +24,8 @@ docker compose --env-file /dev/null -f docker-compose.yaml up --build --wait
 
 Open [the website](http://127.0.0.1:8080/) and walk through the
 [architecture](http://127.0.0.1:8080/#architecture). [Inspect Chiado rollup 5](http://127.0.0.1:8080/#activity)
-or choose **Swap on Chiado** for a live quote.
+or choose **Swap on Chiado** for a live quote. [Transfer tokens](http://127.0.0.1:8080/#transfer)
+opens the transfer form even before you connect.
 The default stack needs no keys, login, build toolchain or extra checkout. It serves
 the checked-in WASM, replays Chiado events in your browser and checks the resulting root. Stop it with
 `docker compose --env-file /dev/null -f docker-compose.yaml down`.
@@ -37,7 +38,7 @@ browser profile. Clearing site data loses the key. The **L1 contract** tab has i
 For wallet transactions, the operator must first [enable the registered attester](docs/DOCKER_HANDOFF.md#enable-signing-only-on-an-authorized-host).
 Choose **+ Add test A**, approve the deposit, then **Swap A for B** to try a swap.
 To [send A or B between browsers](web/README.md#send-test-tokens-between-browsers), copy
-the receiving browser’s L2 address and choose **Send** in the original browser.
+the receiving browser’s L2 address and choose **Transfer** in the original browser.
 Each action uses one wallet transaction.
 
 [Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)

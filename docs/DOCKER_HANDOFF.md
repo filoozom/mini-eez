@@ -150,7 +150,7 @@ curl -fsS https://mineez.gcd.ovh/api/state
 curl -fsS https://mineez.gcd.ovh/api/attester
 ```
 
-Check `readOnly`, then open [the dApp](https://mineez.gcd.ovh/#swap) and
+Check `readOnly`, then open [Swap](https://mineez.gcd.ovh/#swap), [Transfer](https://mineez.gcd.ovh/#transfer) and
 [Activity](https://mineez.gcd.ovh/#activity). The ML-DSA key lives in local site
 storage. The same wallet on localhost and on the public domain will see different
 L2 accounts. Clearing storage loses access. The L1 contract tab follows the

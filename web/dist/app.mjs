@@ -5,11 +5,13 @@ import {networkSession} from './wallet.mjs'
 import {setupTransfer, transferOf} from './transfer.mjs'
 import deployment from './deployment.mjs'
 
-const pages = {swap:$('#swap'), activity:$('#activity')}
+const pages = {swap:$('#swap'), transfer:$('#swap'), activity:$('#activity')}
 let page, account = 'user', state, last, operation, busy = false, selectedBatch
 const live = networkSession(deployment, run)
 const active = () => Boolean(live.wallet && state?.user)
-const keyProblem = () => active() && account === 'user' && live.keyProblem()
+// Transfers only use the browser's L2 balance. Preserve the swap account selection.
+const visibleAccount = () => page === 'transfer' ? 'user' : account
+const keyProblem = () => active() && visibleAccount() === 'user' && live.keyProblem()
 const readOnly = () => state?.readOnly
 const pending = () => Boolean(live.pending)
 const textError = e => e.code === 4001 ? 'Wallet request declined.' : (e.message || 'Please try again.').slice(0,240)
@@ -59,12 +61,18 @@ async function navigate() {
   }
   const [route, number] = parts
   selectedBatch = Number(number)
+  const previous = page
   page = Object.hasOwn(pages,route) || route === 'architecture' ? route : 'overview'
+  if (previous !== page) {
+    for (const dialog of $$('dialog[open]')) dialog.close()
+    if (!busy && !pending() && (page === 'transfer' || previous === 'transfer')) preview()
+  }
   for (const section of [$('#home'),$('#swap'),$('#activity')]) show(section,section === (pages[page] || $('#home')))
-  current('nav a', page)
-  document.title = 'MinEEZ · ' + ({swap:'Swap & send',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
-  $('#open-app').href = page === 'swap' ? '#activity' : '#swap'
-  $('#open-app').textContent = page === 'swap' ? 'Batches' : 'Open dApp'
+  current('nav a, .app-actions a', page)
+  document.title = 'MinEEZ · ' + ({swap:'Swap',transfer:'Transfer',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
+  const inApp = page === 'swap' || page === 'transfer'
+  $('#open-app').href = inApp ? '#activity' : '#swap'
+  $('#open-app').textContent = inApp ? 'Batches' : 'Open dApp'
   if (page === 'architecture') $('#architecture').scrollIntoView()
   else if (route !== 'content') window.scrollTo(0,0)
   show($('#failure'), false)
@@ -123,7 +131,7 @@ function trace() {
   const running = operation || pending()
   const action = operation || live.pendingAction?.action || last?.action
   const deposit = ['deposit','fund'].includes(action)
-  const transfer = action === 'transfer'
+  const transfer = action === 'transfer' || (!action && page === 'transfer')
   const settled = last && !running
   $('#trace-title').textContent = transfer ? (settled ? 'Transfer receipt' : 'Transfer path') :
     settled ? (deposit ? 'Deposit receipt' : 'Swap receipt') : deposit ? 'Deposit path' : 'Transaction path'
@@ -134,7 +142,7 @@ function trace() {
     ? (transfer ? last.transfer.amount + ' sent' : deposit ? format(last.added,18) + ' A deposited' :
         format(last.paid,18) + ' A swapped for ' + format(last.added,18) + ' B') +
       ' in block ' + numbered(last.block) + '.'
-    : transfer ? 'A single signed L2 transfer moves the tokens directly between accounts.'
+    : transfer ? 'Send test A or B directly between MinEEZ accounts. No swap, pool fee or token approval is involved.'
     : deposit ? 'The faucet supplies test A to the vault. Your selected account receives the same amount on L2.'
     : account === 'user'
       ? 'Your browser signs five calls with ML-DSA-44. Your wallet posts the batch and pays Chiado gas.'
@@ -178,8 +186,8 @@ function trace() {
 }
 
 function identity() {
-  const owner = active() && state[account]
-  const user = account === 'user'
+  const owner = active() && state[visibleAccount()]
+  const user = visibleAccount() === 'user'
   const address = owner?.address || ''
   if ($('#account-id').textContent !== address) $('#key-result').textContent = ''
   $('#account-id').textContent = $('#account-id').title = address
@@ -203,14 +211,18 @@ function identity() {
   copyButton($('#copy-address'),address,user ? 'L2 address' : 'contract address','Copy address')
   show($('#check-key'),user)
   $('#check-key').disabled = busy
-  show($('#send-tokens'),user)
-  $('#send-tokens').disabled = Boolean(busy || pending() || readOnly() || problem)
 }
 
 function render() {
+  const sending = page === 'transfer'
+  show($('#trade'),!sending)
+  show($('#send-form'),sending)
+  show($('#receive-tip'),sending)
+  transferForm.render({owner:active() ? state.user : null, busy, pending:pending(),
+    readOnly:readOnly(), ready:Boolean(state), keyProblem:keyProblem()})
   press('[data-account]', 'account', account)
   identity()
-  $('#account-note').textContent = account === 'user'
+  $('#account-note').textContent = visibleAccount() === 'user'
     ? 'Your ML-DSA key stays in this browser for this site. Another browser gets a different L2 account. If you clear site data, your wallet cannot recover the key.'
     : 'This contract has its own L2 balance. The same Ethereum wallet can use it in another browser without an ML-DSA signature.'
   show($('#check-pending'), pending())
@@ -232,14 +244,17 @@ function render() {
     show(info,true)
   }
   $('#session-description').textContent = readOnly()
-    ? (active() ? 'Read-only on Chiado. You can check your key and refresh balances.' :
+    ? (sending ? 'This site is read-only. You can check your balance and L2 address. Sending requires the Chiado test attester.' :
+      active() ? 'Read-only on Chiado. You can check your key and refresh balances.' :
       'Read-only on Chiado. Connect your wallet to view your L2 address and check the local key.')
     : (deployment.localTest ? 'Local Anvil · Disposable accounts only.' :
-      'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
+      sending ? 'Send from your browser’s L2 account. Your Ethereum wallet pays the gas on Chiado.' :
+        'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
   for (const el of $$('[data-account], #amount, #wallet, #refresh, #refresh-activity'))
     el.disabled = busy || pending()
   $('#check-pending').disabled = busy
-  for (const el of $$('.max, #faucet')) el.disabled = Boolean(busy || !state || !active() || pending() || readOnly() || keyProblem())
+  for (const el of $$('#trade .max, #faucet, #transfer-faucet'))
+    el.disabled = Boolean(busy || !state || !active() || pending() || readOnly() || keyProblem())
   if (state && active()) {
     const owner = state[account]
     $('#account-state').textContent = account === 'user' ? 'Your L2 balance' : 'Contract balance'
@@ -272,9 +287,8 @@ function render() {
 }
 
 function progress(text,hash) {
-  // Keep the receipt and recovery control next to Send, even on a narrow screen.
-  const transfer = (operation || live.pendingAction?.action || last?.action) === 'transfer'
-  const target = transfer ? $('#identity') : $('#trade').parentElement
+  // Keep recovery near the address on reload and ongoing progress by the submit button.
+  const target = !operation && pending() ? $('#identity') : $('#trade').parentElement
   const status = $('#transaction-status')
   if (status.parentElement !== target) target.append(status)
   $('#progress').textContent = text
@@ -343,7 +357,7 @@ for (const el of $$('[data-account]')) el.onclick = () => {
   render()
 }
 $('#amount').oninput = () => { preview(); updateQuote() }
-$('.max').onclick = () => {
+$('#trade .max').onclick = () => {
   $('#amount').value = format(state[account].a,18)
   preview()
   updateQuote()
@@ -354,9 +368,10 @@ $('#trade').onsubmit = event => {
   if (!active()) return perform('connect')
   perform(account === 'demo' ? 'demo' : 'swap',amount($('#amount').value))
 }
-$('#faucet').onclick = () => {
+$('#faucet').onclick = $('#transfer-faucet').onclick = () => {
   $('#fund-validation').textContent = ''
-  $('#fund-description').textContent = (account === 'user' ? 'L2 account ' : 'L1 contract ') + state[account].address
+  const source = visibleAccount()
+  $('#fund-description').textContent = (source === 'user' ? 'L2 account ' : 'L1 contract ') + state[source].address
   $('#fund-note').textContent = $('#account-note').textContent
   $('#fund').showModal()
   $('#fund-amount').select()
@@ -369,10 +384,14 @@ $('#fund-form').onsubmit = event => {
     return
   }
   $('#fund').close()
-  perform(account === 'user' ? 'deposit' : 'fund',n)
+  perform(visibleAccount() === 'user' ? 'deposit' : 'fund',n)
 }
 for (const el of $$('.close,.cancel')) el.onclick = () => el.closest('dialog').close()
-setupTransfer(live,()=>state,intent=>perform('transfer',BigInt(intent.amount),intent))
+const transferForm = setupTransfer(live, {
+  connect: () => perform('connect'),
+  submit: intent => perform('transfer',BigInt(intent.amount),intent),
+  preview
+})
 if (deployment.localTest) $('#network-name').textContent = 'Local Anvil'
 // Switch back to a read-only view if the extension changes the active account or chain.
 const invalidate = async () => {
