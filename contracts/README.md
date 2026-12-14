@@ -1,7 +1,8 @@
 # MinEEZ — L1 contracts
 
-Foundry project for the L1 side of MinEEZ (see `../SPEC.md`). The L2 has no EVM; everything here
-lives on L1 (Gnosis Chiado, chain id 10200). It uses the EEZ protocol contracts and the
+The [Builder](../docs/BUILDER.md) runs Solidity on Gnosis Chiado (L1, chain ID 10200).
+The [MinEEZ state machine](../SPEC.md) implements the bridge and ledger in Rust on L2.
+This Foundry project uses the EEZ protocol contracts and the
 OpenZeppelin / forge-std libraries straight from `../../eez-core-protocol` through
 `remappings.txt`, with the same compiler settings (solc 0.8.34, via-IR, optimizer runs 1, default EVM
 version, `isolate = true`).
@@ -9,7 +10,7 @@ version, `isolate = true`).
 ```bash
 export PATH=$PATH:~/.foundry/bin
 forge build
-forge test                                   # 55 local tests with EEZ behind EEZProxy
+forge test                                   # 60 local tests
 MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado fork
 ```
 
@@ -17,6 +18,9 @@ MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado for
 
 | File | Purpose |
 | --- | --- |
+| [MiniFunctions](src/MiniFunctions.sol) | Builder's L1 factory. Installs the compiled function, posts one EEZ batch and checks the final state root. |
+| [MiniFunctionAccount](src/MiniFunctionAccount.sol) | Single-use caller. Enforces the order, recipients and amounts of the reviewed helper calls. |
+| [MiniBuilder](src/MiniBuilder.sol) and [MiniProgram](src/MiniProgram.sol) | Older factory and fixed-plan program. Their batches remain part of the rollup history. |
 | `src/MiniVault.sol` | Escrow for bridged ERC-20s. Backs each demo token’s L2 supply. Direct donations can create a surplus. |
 | `src/TestToken.sol` | Demo ERC-20, open faucet `mint(to, amount)` capped at 1,000,000e18 per call. |
 | `src/MiniAMM.sol` | Constant-product pool for one pair, 0.3% fee. |
@@ -27,13 +31,38 @@ MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado for
 | `script/Deploy.s.sol` | Two-phase deploy (`DeployApp`, `RegisterAndInit`). |
 | `script/Gateway.s.sol` | Deploy a wallet gateway for a registered rollup and append its address to the manifest. |
 | `script/Payments.s.sol` | Add the payment router to a fresh local deployment. |
+| `script/Builder.s.sol` and `script/Functions.s.sol` | Add the fixed-plan and Solidity factories to a fresh local deployment. |
 | `script/MiniDeployLib.sol` | Deploy steps shared by scripts and tests. |
+
+### What a Builder transaction does
+
+Follow [one real deposit and transfer](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) through these contracts.
+
+1. The wallet calls [`MiniFunctions.deployFunction`](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272).
+   The factory creates a run account with `CREATE2`. Its address depends on the caller, a nonce
+   and the hash of the creation bytecode. The account installs the program with `CREATE`.
+2. The factory calls `eez.postAndVerifyBatch` once. The transaction carries the attested batch
+   in calldata. The account calls `executeCrossChain()`, so `msg.sender` inside the function
+   is the run account. The editor's `walletProxy` is the wallet's separate, persistent
+   [payment address](#minipayments-and-miniwallet).
+3. The faucet mints 1 A on Chiado. The vault locks it and requests a credit on L2. A ledger
+   read returns 1 A to the running Solidity code, which sends the amount to the ML-DSA account.
+   The three L2 entries are `mint`, `balanceOf` and `transfer`. The [module interfaces](src/interfaces/IMiniModules.sol)
+   describe the calls made through EEZ.
+4. The account checks that it consumed the entire plan and spent all fresh tokens. The factory
+   verifies the final root and emits `FunctionExecuted` and `BrowserBatch`. A failed check
+   reverts the entire transaction, including both deployments and the batch.
+
+Use `node web/check-examples.mjs --sourcify` from the repository root to verify the
+[five examples](../docs/BUILDER.md#who-controls-the-balance) and both spending paths.
+Rollup 5 already has these contracts. Updating the website requires only a
+[Compose rebuild](../docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation).
 
 ### MiniGateway
 
 The [Chiado deployment](deployments/chiado.json) uses the gateway for deposits,
 swaps and ML-DSA transfers. The payment router posts wallet proxy spends.
-The browser wallet sends a zero-value transaction to the gateway. The test faucet
+Clients using the original gateway send it a zero-value transaction. The test faucet
 mints A at deposit time. The wallet needs test gas and gives no token allowance.
 `postSwap` submits one immediate signed L2 swap or transfer. `postAndDeposit` submits a deferred
 mint and executes the deposit. `postAndSwap` submits the four deferred calls and
@@ -42,7 +71,7 @@ address that can be credited before the first swap.
 
 After all calls succeed, the gateway checks the expected final EEZ root and emits
 `BrowserBatch` with the original EEZ post. A failed operation reverts the entire
-wallet transaction. See the [website guide](../web/README.md) for reproduction.
+wallet transaction. The [Explorer](../web/README.md#reading-explorer) still displays these earlier transactions.
 
 ### MiniPayments and MiniWallet
 
@@ -205,6 +234,8 @@ in the fork).
 
 ## Tests
 
+- [Functions.t.sol](test/Functions.t.sol) checks execution order, account identity, bytecode binding
+  and rollback on a mismatch.
 - `test/Payments.t.sol` checks wallet authority, recipient and amount binding,
   consumption order, the spend cap and atomic rollback of failed checks.
 - `test/Flows.t.sol` (`FlowsLocalTest`): flows A and B, negative cases, and a combined batch. EEZ runs
