@@ -1,5 +1,6 @@
 import {$, $$, format, numbered, short, show, node, copyButton} from './ui.mjs'
 import {setupArchitecture,exampleMenu,guidePage} from './architecture.mjs'
+import {renderSTF} from './stf.mjs'
 import {guides} from './guides.mjs'
 import {explorer,loadingExplorer} from './explorer.mjs'
 import {networkSession} from './wallet.mjs'
@@ -35,7 +36,7 @@ function run(command) {
   })
 }
 
-const pages={overview:$('#home'),architecture:$('#home'),builder:$('#builder'),guide:$('#guide'),explorer:$('#activity')}
+const pages={overview:$('#home'),architecture:$('#home'),stf:$('#stf'),builder:$('#builder'),guide:$('#guide'),explorer:$('#activity')}
 const description=$('#session-description').textContent
 setupArchitecture()
 exampleMenu()
@@ -89,6 +90,7 @@ function render(){
     info.append(' · ',faucet)
   }
   builder.render({state,page,busy})
+  if(page==='stf') renderSTF(state,routeParts()[1],$('#network').dataset.state==='failed')
 }
 
 function routeParts(){
@@ -108,16 +110,17 @@ function navigate(){
     history.replaceState(null,'','#builder')
   }
   if(route==='guide' && !Object.hasOwn(guides,id)) route='builder'
+  const switchingExample=page==='stf' && route==='stf'
   page=Object.hasOwn(pages,route)?route:'overview'
   for(const dialog of $$('dialog[open]')) dialog.close()
   for(const section of new Set(Object.values(pages))) show(section,section===pages[page])
   for(const a of $$('nav a')){
-    if(a.hash==='#'+page) a.setAttribute('aria-current','page')
+    if(a.hash==='#'+(page==='stf'?'architecture':page)) a.setAttribute('aria-current','page')
     else a.removeAttribute('aria-current')
   }
   if(page==='guide') guidePage(id)
   document.title='MinEEZ · '+(page==='guide'?guides[id].title:
-    {builder:'Solidity builder',explorer:'Explorer',architecture:'How it works',overview:'Synchronous rollup'}[page])
+    {builder:'Solidity builder',stf:'State transition function',explorer:'Explorer',architecture:'How it works',overview:'Synchronous rollup'}[page])
   render()
   if(page==='builder' && Object.hasOwn(guides,id)){
     builder.load(id)
@@ -128,8 +131,8 @@ function navigate(){
     else loadingExplorer()
   } else $('#batch-detail').replaceChildren()
   if(page==='architecture') $('#architecture').scrollIntoView()
-  else if(route!=='content') window.scrollTo(0,0)
-  if(!state && !busy && (page==='builder' || page==='explorer')) perform('start')
+  else if(route!=='content' && !switchingExample) window.scrollTo(0,0)
+  if(!state && !busy && ['builder','explorer','stf'].includes(page)) perform('start')
 }
 
 function progress(text,hash){

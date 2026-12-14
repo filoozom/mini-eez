@@ -1,7 +1,9 @@
 # MinEEZ
 
-Write a short Solidity function on Gnosis Chiado (L1) that reads a MinEEZ balance (L2) and uses the result on its next line.
+MinEEZ is a token rollup on Gnosis Chiado. A vault on Chiado (L1) holds test ERC-20s. A Rust state transition function (STF) on MinEEZ (L2) tracks balances, token supply and nonces. Solidity runs on L1 and can use each L2 result on its next line.
 **One wallet transaction deploys the function, posts one batch to EEZ and executes the calls.**
+
+[What MinEEZ can do and where it stops](docs/ROLLUP.md) · [See the STF in action](https://mineez.gcd.ovh/#stf) · [Preview a state change](docs/stf.png)
 
 [Open Builder](https://mineez.gcd.ovh/#builder) · [Follow a real transaction](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) · [Architecture](https://mineez.gcd.ovh/#architecture) · [Docker setup](docs/DOCKER_HANDOFF.md)
 

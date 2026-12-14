@@ -11,7 +11,7 @@ if (dest === resolve(root) || manifest(root).project_id !== manifest(dest).proje
   throw new Error('Use the separate Worker starter checkout for the same Site.')
 const copy = (from,to=from) => copyFileSync(resolve(root,from),resolve(dest,to))
 mkdirSync(resolve(dest,'public'),{recursive:true})
-for (const name of ['app.mjs','architecture.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs','transfer.mjs',
+for (const name of ['app.mjs','architecture.mjs','stf.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs','transfer.mjs',
   'receipt.mjs','runtime.mjs','deployment.mjs','mini.wasm','mark.svg','layers.svg','styles.css',
   'builder.mjs','editor.mjs','prism-editor.mjs','prism-editor.css','guides.mjs',
   'verification.mjs','solidity.mjs','compiler.js','function-account.json',

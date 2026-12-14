@@ -43,6 +43,9 @@ export function setupArchitecture() {
     return step
   }))
   $('#step-advance').onclick=()=>select((selected+1)%stages.length)
+  $('#proxy-round-trip').append('In two separate transactions, an ML-DSA key ',
+    receiptLink('withdrew 0.25 A to its Chiado proxy','toL1'),' and then ',
+    receiptLink('approved the vault and deposited it back on L2','toL2'),'.')
   select(0)
 }
 
@@ -70,10 +73,11 @@ export function exampleMenu(){
   }
 }
 
+const receiptLink=(label,key)=>link(label,deployment.localTest?
+    'https://gnosis-chiado.blockscout.com/tx/'+receipts[key]:'#explorer/'+receipts[key])
+
 export function guidePage(name){
   const g=guides[name]
-  const receiptLink=(label,key)=>link(label,deployment.localTest?
-    'https://gnosis-chiado.blockscout.com/tx/'+receipts[key]:'#explorer/'+receipts[key])
   const top=node('div','guide-links')
   top.append(link('← Back to builder','#builder'),link('Load example →','#builder/'+name,'button primary small'))
   const hero=node('div','guide-heading')

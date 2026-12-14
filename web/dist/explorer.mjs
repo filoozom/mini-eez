@@ -3,6 +3,7 @@ import {transferOf} from './transfer.mjs'
 import {verifiedFunction} from './verification.mjs'
 import {fetchReceipt,methods} from './receipt.mjs'
 import {guides,receipts,spending} from './guides.mjs'
+import {transitionCase} from './stf.mjs'
 import deployment from './deployment.mjs'
 
 const same=(a,b)=>a && b && a.toLowerCase()===b.toLowerCase()
@@ -293,6 +294,8 @@ function balancePanel(b,state,who,example){
     b.plan?.some(s=>s.op===1) && b.balances.some(r=>same(r.address,runAccount(b)) && r.before==='0' && r.settled==='0')?
     'The run account held the deposit briefly. It sent everything on before the transaction finished.':null
   if(why) panel.append(node('p','panel-note',why))
+  const transition=transitionCase(b.post)
+  if(transition) panel.append(link('Explain this state transition →','#stf/'+transition))
   if(b.plan?.some(s=>s.op===3)){
     const recipients=b.plan.filter(s=>s.op===3).map(s=>who(s.account,b))
     const local=recipients.some(s=>s.includes('ML-DSA'))

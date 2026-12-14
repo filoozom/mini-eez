@@ -330,6 +330,57 @@ def editor_test(page, code, capture):
     reset.click()
 
 
+def transition_test(page, base, capture, mode):
+    """Compare fixed Chiado examples, including a read and a write back to zero."""
+    page.locator("nav a[href='#architecture']").click()
+    expect(page.locator("#architecture")).to_contain_text("You can’t deploy contracts on L2")
+    page.locator("#architecture a[href='#stf']").click()
+    expect(page.locator("#stf")).to_be_visible()
+    expect(page.locator("#stf .lead")).to_contain_text("state transition function (STF)")
+    expect(page.locator("#stf .stf-limits")).to_contain_text("eight helper calls")
+    expect(page.locator("#wallet")).to_be_hidden()
+    ready(page)
+    sample = page.locator("#stf-example")
+    if mode == "anvil":
+        expect(sample).to_contain_text("no Chiado history")
+        expect(sample.locator("table")).to_have_count(0)
+    else:
+        # These are distinct, settled batches. L1 supply is outside this table.
+        cases = {
+            "native": (["2 A", "0 A", "2 A", "4 A", "0", "1", "107 A", "107 A"], 1),
+            "pay": (["0.8 A", "0.75 A", "0.2 A", "0.25 A", "101 A", "101 A"], 1),
+            "send": (["0 A", "0 A", "0 A", "1 A", "103 A", "104 A"], 3),
+            "check": (["0 A", "0 A", "1 A", "1 A", "102 A", "102 A"], 2),
+            "withdraw": (["0 B", "0 B", "0 B", "0 B"], 4),
+        }
+        for name, (amounts, entries) in cases.items():
+            choice = page.locator(f"#stf-choices a[href='#stf/{name}']")
+            choice.click()
+            expect(choice).to_have_attribute("aria-current", "page")
+            expect(sample.locator("td")).to_have_text(amounts)
+            expect(sample.locator("li")).to_have_count(entries)
+            roots = sample.locator(".stf-root code").get_attribute("title").split(" → ")
+            assert len(roots) == (1 if name == "check" else 2) and all(len(r) == 66 for r in roots)
+            tx = sample.locator("a[href*='blockscout.com']").get_attribute("href").split("/")[-1]
+            expect(sample.locator(".stf-links a").last).to_have_attribute("href", "#explorer/" + tx)
+            if name == "native":
+                snap(page, capture, "stf")
+            if name == "check":
+                expect(sample.locator("li")).to_have_text(["Read balance → 0 A", "Read balance → 1 A"])
+            if name == "withdraw":
+                expect(sample).to_contain_text("explicit zero")
+        sample.locator(".stf-links a").last.click()
+        matched(page)
+        page.locator("#batch-detail a[href='#stf/withdraw']").click()
+        expect(sample).to_contain_text("explicit zero")
+    for detail in page.locator(".stf-technical details").all():
+        detail.locator("summary").click()
+    expect(page.locator(".stf-technical")).to_contain_text("apply_tx")
+    snap(page, capture, "rules")
+    page.locator("nav a[href='#overview']").click()
+    expect(page).to_have_url(base + "#overview")
+
+
 def exercise(page, base, capture, mode):
     page.goto(base)
     page.evaluate("document.fonts.ready")
@@ -340,6 +391,7 @@ def exercise(page, base, capture, mode):
         expect(page.locator("#step-code")).to_contain_text(method)
         page.locator("#step-advance").click()
     snap(page, capture, "home")
+    transition_test(page, base, capture, mode)
     page.locator("#open-app").click()
     ready(page)
     expect(page.locator("#identity")).to_be_hidden()
@@ -414,6 +466,12 @@ def exercise(page, base, capture, mode):
     page.locator("#copy-ledger").click()
     assert page.evaluate("navigator.clipboard.readText()") == page.locator("#ledger-interface").text_content()
     snap(page, capture, "interfaces")
+    before = code.input_value()
+    page.locator("#function-how summary").click()
+    page.locator("#function-how a[href='#stf/check']").click()
+    expect(page.locator("#stf-choices a[aria-current]")).to_have_text("Read balances")
+    page.locator("#open-app").click()
+    expect(code).to_have_value(before)
     for route in ["swap", "layers", "transfer", "multicall", "chiado"]:
         page.goto(base + "#" + route)
         expect(page).to_have_url(base + "#builder")
@@ -529,7 +587,7 @@ def main():
             if args.anvil and width == 1440:
                 wallet_test(page, base, args.capture)
             assert not errors, errors
-            print(f"PASS  {width}px · overview, locked editor, five guides, L1/L2 explorer and export", flush=True)
+            print(f"PASS  {width}px · STF, Solidity editor, five guides, L1/L2 explorer and export", flush=True)
             context.close()
         browser.close()
 

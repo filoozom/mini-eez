@@ -56,6 +56,31 @@ for(const [name,id] of Object.entries(receipts)){
     assert(row,'Missing account balance')
     return BigInt(row.settled)-BigInt(row.before)
   }
+  if(name==='toL1' || name==='toL2'){
+    const out=name==='toL1', [e]=b.entries, owner=check.browser.toLowerCase()
+    assert.equal(b.entries.length,1)
+    assert.equal(e.kind,'immediate')
+    assert.equal(e.sender,owner)
+    assert.deepEqual(e.steps.map(s=>s.op),out?['BridgeOut']:['L1Call','BridgeIn'])
+    assert.deepEqual(e.steps.map(s=>s.call.method.split('(')[0]),out?['releaseToProxy']:['approve','pull'])
+    const size=unit/4n, change=out?-size:size
+    assert.equal(delta(owner),change)
+    const supply=b.supply.find(t=>t.token===d.tokenA.toLowerCase())
+    assert.equal(BigInt(supply.settled)-BigInt(supply.before),change)
+    // Derive the L1 custody address from EEZ, independently of the L2 wallet proxy.
+    const data='0xeb20c0aa'+owner.slice(2).padStart(64,'0')+BigInt(d.rollupId).toString(16).padStart(64,'0')
+    const [address]=await rpc([['eth_call',[{to:d.eez,data},block(b.block)]]])
+    const custody='0x'+address.slice(-40)
+    const [from,to]=out?[b.vault,custody]:[custody,b.vault]
+    assert(receipt.events.some(ev=>ev.kind==='transfer' && ev.token==='A' && ev.from===from &&
+      ev.to===to && BigInt(ev.amount)===size))
+    const [x,y,v,w]=await rpc([balance(d.tokenA,custody,b.block-1),balance(d.tokenA,custody,b.block),
+      balance(d.tokenA,b.vault,b.block-1),balance(d.tokenA,b.vault,b.block)])
+    assert.equal(BigInt(y)-BigInt(x),-change)
+    assert.equal(BigInt(w)-BigInt(v),change)
+    console.log('PASS ',name,'· L1 proxy, vault and L2 supply ·',id)
+    continue
+  }
   if(name==='native' || name==='pay'){
     const [e]=b.entries
     assert.equal(b.entries.length,1)

@@ -27,7 +27,7 @@ def prepare(work, anvil):
     for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs", "transfer.mjs",
                  "builder.mjs", "editor.mjs", "prism-editor.mjs", "prism-editor.css",
                  "solidity.mjs", "compiler.js", "verification.mjs", "function-account.json",
-                 "wallet.mjs", "guides.mjs", "ui.mjs", "architecture.mjs", "rollup.mjs", "explorer.mjs", "receipt.mjs", "styles.css"]:
+                 "wallet.mjs", "guides.mjs", "ui.mjs", "architecture.mjs", "stf.mjs", "rollup.mjs", "explorer.mjs", "receipt.mjs", "styles.css"]:
         shutil.copyfile(ROOT / "web/dist" / path, dist / path)
     capture = None
     if anvil:

@@ -2,6 +2,8 @@
 
 [Open Builder](https://mineez.gcd.ovh/#builder) · [See the editor](builder.png) · [Preview a guide](guide.png) · [Explore a real deposit and transfer](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29)
 
+New to MinEEZ? [Read what the rollup does](ROLLUP.md) or [compare the two spending paths and the resulting balances](https://mineez.gcd.ovh/#stf).
+
 Start with [Send to an ML-DSA account](examples/send.md). You can inspect every example, read the deployed source and compile changes without a wallet. To publish your own run, use a signing-enabled host and a browser wallet with test xDAI on Gnosis Chiado, chain 10200.
 
 To start from scratch, type below `// Write code here`. The comment stays until you edit it. Each line starts two spaces inside the fixed braces. **Enter** keeps the current indentation and adds a level inside a block. **Tab** and **Shift + Tab** adjust a line or selection. **Esc** then **Tab** moves focus out of the editor. Open **Shortcuts** for undo, commenting and moving lines.
