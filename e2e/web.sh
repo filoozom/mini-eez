@@ -24,7 +24,7 @@ echo "Local wallet RPC $L1 · gateway $(j gateway) · rollup $RID"
 MINI_WEB_TEST_KEY="$K2" node "$ROOT/web/dev.mjs" --anvil &
 pid=$!
 PIDS+=("$pid")
-if [ "${1:-}" = --test ]; then
+if [ "${1:-}" = --test ] || [ "${1:-}" = --compose ]; then
   for _ in {1..100}; do
     kill -0 "$pid" 2>/dev/null || die "wallet" "the local wallet server stopped"
     if curl --silent --fail --max-time 1 http://127.0.0.1:4189/api/attester >"$WORK/attester.json"; then break; fi
@@ -34,6 +34,9 @@ if [ "${1:-}" = --test ]; then
   node "$ROOT/web/test-network.mjs" || die "wallet" "transaction test failed"
   "$BIN" history >"$WORK/history.json" || die "replay" "native follower disagrees"
   python3 "$ROOT/tools/replay.py" "$WORK/history.json" --html "$WORK/replay.html"
+  if [ "$1" = --compose ]; then
+    python3 "$ROOT/tools/test_compose.py" --anvil || die "compose" "isolated wallet tests failed"
+  fi
 else
   wait "$pid"
 fi

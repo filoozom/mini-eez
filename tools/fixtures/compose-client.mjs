@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {request} from 'node:http'
 import deployment from './dist/deployment.mjs'
 
-const address = '0x'+'21'.repeat(20)
+const address = deployment.payments ? '0x15d34aaf54267db7d7c367839aaf71a00a2c6a65' : '0x'+'21'.repeat(20)
 const signed = process.env.MINI_SIGNING==='1'
 const origin = signed ? 'https://mineez.gcd.ovh' : 'http://127.0.0.1:8080'
 assert.equal(process.env.MINI_PUBLIC_ORIGIN,origin)
@@ -41,7 +41,7 @@ assert.match(await send('/transfer.mjs',200),/setupTransfer/)
 await send('/example.json',404)
 const snapshot = await send('/api/state?wallet='+address,200)
 assert.equal(snapshot.readOnly,!signed)
-assert.equal(snapshot.root,deployment.initialRoot)
+if (!deployment.payments) assert.equal(snapshot.root,deployment.initialRoot)
 const url = '/api/attest?wallet='+address
 const identity = await send('/api/attester',signed?200:503)
 await send('/api/state',403,null,{Host:'other.invalid'})
@@ -66,4 +66,21 @@ if (!signed) {
   assert.equal(tx.to.toLowerCase(),deployment.gateway.toLowerCase())
   assert.notEqual(tx.root,state.root)
   console.log('PASS  Stale and mismatched requests rejected, dummy attestation verified by browser WASM')
+  if (deployment.payments) {
+    // Let one write slot refill under the unchanged nginx limit of 12 per minute.
+    await new Promise(resolve=>setTimeout(resolve,5200))
+    assert.ok(BigInt(state.proxy.a)>=2n)
+    const request = {intent:{kind:'topup',user:state.proxy.address,root:state.root,
+      to:'0x'+'24'.repeat(20),second:'0x'+'25'.repeat(20),token:'A',amount:'1'},
+      snapshot:{root:state.root,wallet:address,demo:snapshot.demo}}
+    const preview = run({action:'reviewTransfer',...request})
+    assert.equal(preview.maxSpend,'2')
+    const {witness} = run({action:'build',...request})
+    await send(url,422,{witness,intent:{...request.intent,second:request.intent.to}})
+    const attestation = await send(url,200,{intent:request.intent,witness})
+    const tx = run({action:'finish',...request,witness,...attestation})
+    assert.equal(tx.to.toLowerCase(),deployment.payments.toLowerCase())
+    assert.notEqual(tx.root,state.root)
+    console.log('PASS  Eight-call witness signed through the isolated socket, changed recipient rejected')
+  }
 }
