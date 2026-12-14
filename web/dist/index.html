@@ -190,20 +190,26 @@
             <div class="code-window">
               <div class="row file-bar">
                 <span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4 1 8l4 4m6-8 4 4-4 4m-2-10L7 14"/></svg>Function.sol</span>
-                <button id="copy-function" type="button">Copy</button>
+                <button id="copy-function" type="button">Copy function</button>
               </div>
               <div class="code-pad">
-                <pre id="line-numbers" aria-hidden="true"></pre>
-                <div class="editor-stack">
-                  <pre id="highlight" aria-hidden="true"></pre>
-                  <textarea id="function-code" rows="11" wrap="off" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="4096" aria-describedby="code-tip code-message">function executeCrossChain() {
-
-  // Write code here
-
-}</textarea>
+                <div class="code-line fixed-line">
+                  <span class="gutter" aria-hidden="true">1</span>
+                  <code id="function-signature"><span class="keyword">function</span> <span class="method">executeCrossChain</span>() {</code>
+                </div>
+                <div class="code-line body-line">
+                  <pre class="gutter" id="line-numbers" aria-hidden="true"></pre>
+                  <div class="editor-stack">
+                    <pre id="highlight" aria-hidden="true"></pre>
+                    <textarea id="function-code" rows="3" wrap="off" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="4063" aria-label="Body of executeCrossChain" aria-describedby="lock-hint code-tip code-message"></textarea>
+                  </div>
+                </div>
+                <div class="code-line fixed-line">
+                  <span class="gutter" id="last-line" aria-hidden="true">5</span>
+                  <code id="function-end">}</code>
                 </div>
               </div>
-              <div class="row file-status"><span>Solidity 0.8.34</span><span id="caret-position">Ln 1, Col 1</span></div>
+              <div class="row file-status"><span id="lock-hint"><svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 018 0v3"/></svg>Signature and braces locked</span><span id="caret-position">Ln 2, Col 1</span></div>
             </div>
             <div class="examples" aria-label="Load example">
               <span>Examples</span>

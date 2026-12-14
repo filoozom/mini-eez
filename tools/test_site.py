@@ -350,9 +350,9 @@ def wallet_test(page, base, capture):
     page.locator(".app-actions [href='#builder']").click()
     editor = page.locator("#function-code")
     page.locator("[data-example=split]").click()
-    expect(editor).to_have_value("function executeCrossChain() {\n  l1.mint(A, 2 * ONE);\n  l1.deposit(A, 2 * ONE);\n\n"
+    expect(editor).to_have_value("  l1.mint(A, 2 * ONE);\n  l1.deposit(A, 2 * ONE);\n\n"
                                  "  uint256 n = l2.balanceOf(A, msg.sender);\n  l2.transfer(A, browser, n / 2);\n"
-                                 "  l2.transfer(A, walletProxy, n - n / 2);\n  require(l2.balanceOf(A, msg.sender) == 0);\n}")
+                                 "  l2.transfer(A, walletProxy, n - n / 2);\n  require(l2.balanceOf(A, msg.sender) == 0);")
     page.locator("#review-function").click()
     expect(page.locator("#review-count")).to_contain_text("5 synchronous L2 calls", timeout=25000)
     review = page.locator("#function-review")
@@ -368,7 +368,7 @@ def wallet_test(page, base, capture):
     expect(page.locator("#source-files")).to_contain_text(editor.input_value())
     page.locator("#function-review .cancel").click()
     expect(review).to_be_hidden()
-    editor.fill("function executeCrossChain() {\n  l1.deposit(A, ONE);\n}")
+    editor.fill("  l1.deposit(A, ONE);")
     page.locator("#review-function").click()
     expect(page.locator("#code-message")).to_contain_text("Mint enough", timeout=25000)
     assert len(sends) == 9
@@ -382,7 +382,7 @@ def wallet_test(page, base, capture):
     pending = page.evaluate("Object.entries(sessionStorage).filter(([k])=>k.startsWith('eez-mini:pending:'))")
     assert len(pending) == 1
     recovered = json.loads(pending[0][1])
-    assert recovered["kind"] == "solidity" and recovered["source"] == submitted
+    assert recovered["kind"] == "solidity" and recovered["source"] == "function executeCrossChain() {\n"+submitted+"\n}"
     assert len(sends) == 10
     page.reload()
     delay_receipt = False
@@ -469,26 +469,41 @@ def exercise(page, base, capture):
     snap("transfer")
     page.locator(".app-actions [href='#builder']").click()
     editor = page.locator("#function-code")
-    template = "function executeCrossChain() {\n\n  // Write code here\n\n}"
-    expect(editor).to_have_value(template)
+    expect(editor).to_have_value("")
+    expect(page.locator("#highlight")).to_contain_text("// Write code here")
+    for selector, text in (("#function-signature","function executeCrossChain() {"), ("#function-end","}")):
+        expect(page.locator(selector)).to_have_text(text)
+        assert page.locator(selector).evaluate("el => !el.isContentEditable && el.tagName === 'CODE'")
     expect(page.locator("#workshop")).to_be_hidden()
     snap("builder")
     page.locator("#snippets button").first.click()
     page.locator("#snippets button").nth(1).click()
     page.locator("#snippets button").nth(3).click()
-    assert editor.input_value() == template.replace("// Write code here",
-        "l1.mint(A, ONE);\n  l1.deposit(A, ONE);\n  l2.transfer(A, browser, ONE);")
+    assert editor.input_value() == "  l1.mint(A, ONE);\n  l1.deposit(A, ONE);\n  l2.transfer(A, browser, ONE);"
     page.locator("#snippets button").nth(2).click()
     page.locator("#snippets button").nth(2).click()
     assert "uint256 n2 = l2.balanceOf(A, msg.sender);" in editor.input_value()
     page.locator("#check-code").click()
     expect(page.locator("#code-message")).to_contain_text("Compiled successfully", timeout=25000)
-    editor.fill(template.replace("// Write code here", "l2.mint(A, ONE);"))
+    editor.fill("\n  l2.mint(A, ONE);")
     page.locator("#check-code").click()
     expect(page.locator("#code-message")).to_contain_text("Line 3", timeout=25000)
     expect(page.locator("#code-message")).to_contain_text("l1.mint")
     page.locator("#reset-function").click()
-    expect(editor).to_have_value(template)
+    expect(editor).to_have_value("")
+    editor.evaluate("""el => {
+        const data = new DataTransfer()
+        data.setData('text/plain','function executeCrossChain() {\\n  if (true) { l2.balanceOf(A, browser); }\\n}')
+        el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}))
+    }""")
+    expect(editor).to_have_value("  if (true) { l2.balanceOf(A, browser); }")
+    editor.press("Control+a")
+    editor.press("Backspace")
+    editor.press("Backspace")
+    editor.press("Delete")
+    expect(editor).to_have_value("")
+    expect(page.locator("#function-signature")).to_have_text("function executeCrossChain() {")
+    expect(page.locator("#function-end")).to_have_text("}")
     page.locator("[data-example=split]").click()
     assert editor.bounding_box()["width"] > 230
     snap("solidity")

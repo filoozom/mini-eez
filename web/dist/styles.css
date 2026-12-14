@@ -475,25 +475,30 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 .file-bar button { color:#d5e4ff; font:500 .87rem Geist,sans-serif; min-height:36px }
 .file-bar button:hover { color:white; text-decoration:underline }
 .file-status { border-top:1px solid #2b3c58; height:36px; font-size:.75rem; color:#b3c5e1; background:transparent }
-.code-pad { display:grid; grid-template-columns:3rem minmax(0,1fr); padding:1.15rem 0 .7rem }
-.editor-stack { position:relative }
-#highlight,#line-numbers,#function-code {
-  background:none; border:0; border-radius:0; margin:0; box-shadow:none; width:100%; height:16rem;
-  padding:0 .9rem 0 0; font:440 .918rem/1.55rem var(--mono); color:inherit;
-  tab-size:2; text-transform:none; letter-spacing:0; font-variant-ligatures:none;
-  white-space:pre; text-align:left; overflow-wrap:normal; overflow:hidden; direction:ltr;
+#lock-hint { display:inline-flex; align-items:center; gap:.45rem }
+.code-pad { --line-height:1.55rem; --gutter:3rem; --font-size:.918rem; padding:1rem 0; min-height:17.5rem; cursor:text }
+.code-line { display:grid; grid-template-columns:var(--gutter) minmax(0,1fr); position:relative }
+.fixed-line { color:#b9c9e8; cursor:default; user-select:none }
+.fixed-line code,#highlight,#function-code,.code-pad .gutter {
+  font:440 var(--font-size)/var(--line-height) var(--mono); letter-spacing:0; color:inherit;
+  tab-size:2; font-variant-ligatures:none; white-space:pre; text-align:left; direction:ltr;
+  border:none; border-radius:0; margin:0; padding:0 .9rem 0 0; box-shadow:none; background:none;
 }
-#line-numbers { text-align:right; color:#8299bc; padding-right:1rem; user-select:none; font-size:.81rem }
-#highlight { position:absolute; inset:0; pointer-events:none; user-select:none }
-#highlight .keyword { color:#d6a5ff }
+.code-pad .gutter { text-align:right; color:#8299bc; padding-right:1rem; user-select:none; font-size:.8rem }
+#line-numbers { position:absolute; inset:0 auto 0 0; width:var(--gutter); overflow:hidden }
+.editor-stack { grid-column:2; min-width:0; position:relative }
+#highlight,#function-code { width:100%; overflow-wrap:normal; overflow:hidden }
+#highlight { max-height:calc(var(--line-height)*12); pointer-events:none; user-select:none }
+#highlight .keyword,.fixed-line .keyword { color:#d6a5ff }
 #highlight .literal { color:#ffd597 }
 #highlight .constant { color:#8dc6ff }
-#highlight .method { color:#6ee6cc }
-#highlight .comment { color:#9bafce }
-#function-code { position:relative; display:block; resize:none; overflow:auto; outline:none; color:transparent; caret-color:white; scrollbar-width:thin; scrollbar-color:#6784a5 transparent }
+#highlight .method,.fixed-line .method { color:#6ee6cc }
+#highlight .comment { color:#a0b5d3 }
+#function-code { position:absolute; inset:0; display:block; height:100%; min-height:0; resize:none; overflow:auto;
+  outline:none; color:transparent; caret-color:white; scrollbar-width:thin; scrollbar-color:#6784a5 transparent }
 #function-code::selection { background:#709aff65; color:transparent }
 @media (forced-colors:active) {
-  #highlight { display:none }
+  #highlight { visibility:hidden }
   #function-code { color:CanvasText; caret-color:CanvasText }
   #function-code::selection { background:Highlight; color:HighlightText }
 }
@@ -551,7 +556,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 .verified-function pre { font-size:.88rem }
 @media(max-width:930px) {
   .code-columns { gap:1.5rem }
-  #highlight,#function-code { font-size:.855rem }
+  .code-pad { --font-size:.855rem }
   .interface-grid { grid-template-columns:minmax(0,1fr) }
 }
 @media(max-width:800px) {
@@ -559,9 +564,8 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   #code-lab { margin-top:1.35rem }
   .code-columns { grid-template-columns:minmax(0,1fr); gap:2.1rem }
   #function-review { padding:1.25rem }
-  .code-pad { grid-template-columns:2.2rem minmax(0,1fr) }
+  .code-pad { --gutter:2.2rem; --line-height:1.42rem; --font-size:.81rem; min-height:14rem }
   #line-numbers { padding-right:.8rem }
-  #function-code,#highlight,#line-numbers { height:13.8rem; font-size:.81rem; line-height:1.42rem }
   .code-actions .button,#function-review .button { padding-inline:.8rem; font-size:.95rem; min-width:0; flex:auto }
   #review-calls li { grid-template-columns:minmax(0,1fr) }
   #function-review .row,#function-receipt .row { flex-wrap:wrap }
@@ -570,8 +574,11 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   .examples { gap:.4rem }
   .examples span { width:100% }
   .examples button { font-size:.8rem; padding:.42rem .52rem }
-  .code-pad { grid-template-columns:minmax(0,1fr); padding-left:.85rem }
-  #line-numbers { display:none }
-  #function-code,#highlight { font-size:clamp(.72rem,3.45vw,.84rem); white-space:pre-wrap; overflow-wrap:anywhere; height:17.25rem }
+  .code-pad { --gutter:0px; --font-size:clamp(.72rem,3.45vw,.84rem); padding-left:.85rem; min-height:11.2rem }
+  .code-pad .gutter { display:none }
+  .fixed-line code { grid-column:2 }
+  #function-code,#highlight { white-space:pre-wrap; overflow-wrap:anywhere }
+  .file-status { padding:0 .8rem; font-size:clamp(.61rem,2.7vw,.74rem); gap:.25rem }
+  .file-bar { padding-inline:.8rem }
   #function-names dt,#function-names dd { font-size:.83rem }
 }

@@ -2,11 +2,17 @@
 // function, so the signature in the textarea needs no visibility modifier.
 export const compilerVersion='0.8.34+commit.80d5c536'
 export const liveExample='0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c'
-export const template=`function executeCrossChain() {
-
-  // Write code here
-
-}`
+// Only the body belongs to the textarea. These delimiters are part of the
+// compiler input regardless of what the visitor types, pastes or deletes.
+export const signature='function executeCrossChain() {'
+export const placeholder='\n  // Write code here\n'
+export const functionSource=body=>signature+'\n'+(body || placeholder)+'\n}'
+export const template=functionSource('')
+export function bodyOf(source) {
+  if (!source.startsWith(signature+'\n') || !source.endsWith('\n}'))
+    throw new Error('Expected the complete executeCrossChain function.')
+  return source===template?'':source.slice(signature.length+1,-2)
+}
 
 export const examples={
   check:`function executeCrossChain() {

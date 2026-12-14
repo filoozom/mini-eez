@@ -1,6 +1,6 @@
 import {$, $$, format, show, node, numbered, notify} from './ui.mjs'
 import deployment from './deployment.mjs'
-import {template, examples, compileFunction, ledger, bridge, liveExample} from './solidity.mjs'
+import {template, placeholder, bodyOf, functionSource, examples, compileFunction, ledger, bridge, liveExample} from './solidity.mjs'
 import {verifySource} from './verification.mjs'
 
 const snippets=[
@@ -62,15 +62,17 @@ function editor(code,change){
   const tokens=/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\b(?:function|uint\d*|int\d*|address|bool|bytes\d*|if|else|for|while|return|require|assert|revert|true|false)\b|\b(?:l[12]|msg|A|B|ONE|browser|walletProxy)\b|\b\d[\w.]*|\b\w+(?=\s*\()/g
   function caret(){
     const before=code.value.slice(0,code.selectionStart).split('\n')
-    $('#caret-position').textContent='Ln '+before.length+', Col '+(before.at(-1).length+1)
+    $('#caret-position').textContent='Ln '+(before.length+1)+', Col '+(before.at(-1).length+1)
   }
   function scroll(){
     high.scrollLeft=code.scrollLeft
     high.scrollTop=numbers.scrollTop=code.scrollTop
   }
   function draw(){
-    const text=code.value
-    numbers.textContent=text.split('\n').map((_,i)=>i+1).join('\n')
+    const text=code.value || placeholder
+    const lines=text.split('\n')
+    numbers.textContent=lines.map((_,i)=>i+2).join('\n')
+    $('#last-line').textContent=String(lines.length+2)
     const pieces=document.createDocumentFragment()
     let last=0
     for(const match of text.matchAll(tokens)){
@@ -82,17 +84,15 @@ function editor(code,change){
       pieces.append(text.slice(last,match.index),node('span',cls,part))
       last=match.index+part.length
     }
-    pieces.append(text.slice(last)+'\n')
+    pieces.append(text.slice(last)+'\u200b')
     high.replaceChildren(pieces)
     caret()
     scroll()
   }
   function replace(text,keepStatus=false){
-    code.value=text
+    code.value=bodyOf(text)
     code.scrollTop=code.scrollLeft=0
-    const index=text.indexOf('// Write code here')
-    const pos=index<0?text.indexOf('\n')+1:index
-    code.setSelectionRange(pos,pos)
+    code.setSelectionRange(0,0)
     draw()
     change(keepStatus)
   }
@@ -105,17 +105,17 @@ function editor(code,change){
       for (let i=2;names.has(n);i++) n='n'+i
       text=text.replace('uint256 n =','uint256 '+n+' =')
     }
-    const start=value.indexOf('{'), end=value.lastIndexOf('}')
     let at=code.selectionStart, to=code.selectionEnd
-    const placeholder='// Write code here'
-    const marker=value.indexOf(placeholder)
-    if (marker>=0) {
-      at=marker
-      to=at+placeholder.length
-    } else if (at<=start || to>end || (at===to && value.slice(value.lastIndexOf('\n',at-1)+1,at).trim())) {
-      at=to=end>start?value.trimEnd().slice(0,end).trimEnd().length:value.length
-      text='\n  '+text
-      if (value.slice(at).startsWith('}')) text+='\n'
+    if (at===to) {
+      const line=value.slice(value.lastIndexOf('\n',at-1)+1,at)
+      const tail=value.slice(at).split('\n')[0]
+      if (line.trim()) {
+        at=to=at+tail.length
+        text='\n'+(line.match(/^\s*/)[0] || '  ')+text
+      } else {
+        if (!line) text='  '+text
+        if (tail.trim()) text+='\n'+line
+      }
     }
     if(value.length-to+at+text.length>code.maxLength) return notify('Shorten the function before adding a call.')
     code.setRangeText(text,at,to,'end')
@@ -124,6 +124,21 @@ function editor(code,change){
     change()
   }
   code.addEventListener('scroll',scroll)
+  $('.code-pad').onclick=e=>{
+    if (e.target!==code) code.focus({preventScroll:true})
+  }
+  // Pasting our own Copy function output should never nest a second wrapper.
+  code.onpaste=e=>{
+    if (code.readOnly) return
+    const pasted=e.clipboardData?.getData('text/plain').replace(/\r\n?/g,'\n').trim()
+    if (!pasted || !/^function\b/.test(pasted)) return
+    e.preventDefault()
+    const match=/^function\s+executeCrossChain\s*\(\s*\)\s*\{([\s\S]*)\}$/.exec(pasted)
+    if (!match) return notify('Paste just the lines inside executeCrossChain().')
+    const body=match[1].replace(/^\n|\n$/g,'')
+    if (body.length>code.maxLength) return notify('Shorten the function before pasting it.')
+    replace(functionSource(body))
+  }
   for(const event of ['keyup','click','select','selectionchange']) code.addEventListener(event,caret)
   code.oninput=()=>{draw();change()}
   code.onkeydown=e=>{
@@ -137,7 +152,7 @@ function editor(code,change){
     code.dispatchEvent(new Event('input'))
   }
   $('#reset-function').onclick=()=>replace(template)
-  copy('#copy-function',()=>code.value)
+  copy('#copy-function',()=>functionSource(code.value))
   for (const el of $$('[data-example]')) el.onclick=()=>replace(examples[el.dataset.example])
   for(const [name,description,text] of snippets){
     const b=node('button','snippet')
@@ -214,13 +229,13 @@ export function setupBuilder(live,perform) {
     message.className=error?'error':'good'
   }
   const stale=()=>!review || review.root!==state?.root || review.user!==live.wallet ||
-    review.compiled.text!==code.value || live.pending || page!=='builder' || busy
+    review.compiled.text!==functionSource(code.value) || live.pending || page!=='builder' || busy
   function change(keepStatus=false){
     if (dialog.open) dialog.close()
     review=null
     report('')
     if(!keepStatus && !busy && !live.pending) $('#progress').textContent=''
-    const example=Object.keys(examples).find(name=>code.value===examples[name])
+    const example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
     $('#code-tip').textContent=tips[example]||defaultTip
     for(const el of $$('[data-example]')) el.setAttribute('aria-pressed',String(example===el.dataset.example))
   }
@@ -243,8 +258,8 @@ export function setupBuilder(live,perform) {
   }
   async function compile(forReview){
     if(compiling || live.pending) return
-    const text=code.value, address=state?.user?.address, root=state?.root
-    if (text.trim()===template) return report('Write your first call inside the braces or choose an example below the editor.',true)
+    const text=functionSource(code.value), address=state?.user?.address, root=state?.root
+    if (!code.value.trim()) return report('Write a call between the braces or choose an example.',true)
     compiling=true
     display()
     report('Compiling in this browser…')
@@ -267,7 +282,8 @@ export function setupBuilder(live,perform) {
       report(error.message,true)
       const location=/^Line (\d+)/.exec(error.message)
       if(location){
-        const index=Number(location[1])-1, lines=code.value.split('\n')
+        const lines=code.value.split('\n')
+        const index=Math.max(0,Math.min(lines.length-1,Number(location[1])-2))
         const start=lines.slice(0,index).join('\n').length+(index?1:0)
         code.focus()
         code.setSelectionRange(start,start+(lines[index]?.length??0))
@@ -308,7 +324,7 @@ export function setupBuilder(live,perform) {
       // reviewed by this wallet and confirmed in the Chiado receipt.
       const compiled=transfer?.compiled??await compileFunction(data.receipt.submittedSource,deployment,data)
       await live.checkSource(batch,compiled)
-      if (!transfer && !compiling && code.value===template && !receipt.hidden && receipt.contains(head)) {
+      if (!transfer && !compiling && !code.value && !receipt.hidden && receipt.contains(head)) {
         replace(compiled.text,true)
       }
       return compiled.input
