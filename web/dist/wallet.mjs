@@ -62,7 +62,12 @@ export function networkSession(deployment, run, options={}) {
       ...(body && {method:'POST',headers:{'Content-Type':'application/json','X-EEZ-Mini':'1',...options.headers},
         body: JSON.stringify(body)})})
     const data = await response.json()
-    if (!response.ok || data.error) throw new Error(data.error || 'Unable to reach the Chiado service.')
+    if (!response.ok || data.error) {
+      const error=new Error(data.error || 'Unable to reach the Chiado service.')
+      if (path==='state' && !body && response.status===503 && Number.isSafeInteger(data.retryAfter) && data.retryAfter>0)
+        error.retryAfter=data.retryAfter
+      throw error
+    }
     return data
   }
 
@@ -142,6 +147,7 @@ export function networkSession(deployment, run, options={}) {
 
   async function track(progress) {
     const {hash,expected} = pending
+    let cooldowns=0
     progress('Waiting for the wallet transaction to settle.',hash)
     for (let i=0; i<80; i++) {
       if (Number(await rpc('eth_chainId')) !== 10200) throw new Error('Switch back to Chiado to check the receipt.')
@@ -152,7 +158,20 @@ export function networkSession(deployment, run, options={}) {
           throw new Error('The wallet transaction reverted. Refresh MinEEZ and review the transaction again.')
         }
         progress('Checking the posted batch and vault inventory.',hash)
-        const data = await refresh()
+        let data
+        try {
+          data=await refresh()
+        } catch(error) {
+          // A mined transaction must only be looked up again. Never rebuild
+          // its witness or ask for another signature because a read failed.
+          if (!error.retryAfter) throw error
+          if (++cooldowns>2 || error.retryAfter>60)
+            throw new Error('Transaction mined. Chiado is busy. Wait '+error.retryAfter+' seconds, then check the pending receipt.')
+          progress('Transaction mined. Chiado is busy. Checking the same receipt again in '+error.retryAfter+' seconds.',hash)
+          await sleep(error.retryAfter*1000)
+          if (pending?.hash!==hash) throw new Error('The active transaction changed. Reconnect to check the receipt.')
+          continue
+        }
         const index = data.batches.findIndex(b => b.post.toLowerCase() === hash.toLowerCase())
         if (index >= 0) {
           const batch = data.batches[index]

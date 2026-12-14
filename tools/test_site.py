@@ -130,7 +130,15 @@ def wallet_test(page, base, capture):
             assert "mint" not in editor.input_value()
             snap(page, capture, "existing-" + name, full=False)
         submitted = editor.input_value()
+        if name == "spend":
+            # A temporary public RPC limit after inclusion only retries the
+            # read. The wallet must see exactly one deployment request.
+            page.route("**/api/state?*", lambda route: route.fulfill(
+                status=503, json={"error": "Chiado is busy", "retryAfter": 2}), times=1)
         page.locator("#deploy-function").click()
+        if name == "spend":
+            expect(page.locator("#progress")).to_contain_text("Checking the same receipt", timeout=25000)
+            assert len(sends) == i + 1
         if delay_receipt:
             expect(page.locator("#progress")).to_contain_text("Waiting for the wallet", timeout=25000)
             pending = page.evaluate("Object.entries(sessionStorage).filter(([k])=>k.startsWith('eez-mini:pending:'))")

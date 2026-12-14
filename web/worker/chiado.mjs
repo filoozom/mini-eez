@@ -19,7 +19,12 @@ function reply(data, status=200) {
 
 const reads = new Set(['eth_chainId','eth_blockNumber','eth_getBlockByNumber','eth_getLogs',
   'eth_getTransactionByHash','eth_getTransactionReceipt','eth_getCode','eth_call'])
-class RateLimited extends Error {}
+class RateLimited extends Error {
+  constructor(after) {
+    super('Chiado is rate limiting requests. Wait a moment and refresh.')
+    this.retryAfter=Number.isSafeInteger(after)?Math.max(1,after):30
+  }
+}
 
 export function client(endpoint, timeoutMs=18000) {
   return async calls => {
@@ -38,7 +43,7 @@ export function client(endpoint, timeoutMs=18000) {
       const delay = !after ? 2*(attempt+1) : /^\d+$/.test(after) ? Number(after) :
         Math.ceil((Date.parse(after)-Date.now())/1000)
       if (attempt>=2 || !Number.isFinite(delay) || delay>6 || !body.every(row=>reads.has(row.method)))
-        throw new RateLimited('Chiado is rate limiting requests. Wait a moment and refresh.')
+        throw new RateLimited(after?delay:30)
       await new Promise(resolve=>setTimeout(resolve,1000*Math.max(1,delay)))
     }
     const replies = await r.json()
@@ -247,7 +252,7 @@ export async function handle(request, deployment, rpc, sign) {
     if (!hash(verdict.digest) || !/^0x[\da-f]{130}$/i.test(verdict.proof)) throw new Error('bad proof')
     return reply({proof:verdict.proof,digest:verdict.digest})
   } catch (error) {
-    if (error instanceof RateLimited) return reply({error:error.message},503)
+    if (error instanceof RateLimited) return reply({error:error.message,retryAfter:error.retryAfter},503)
     return reply({error:'Unable to verify Chiado state. Please retry.'},503)
   }
 }
