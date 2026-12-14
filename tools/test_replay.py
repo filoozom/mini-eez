@@ -49,6 +49,17 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(replay.amount("99600698103990321649"), "99.600698103990321649")
         self.assertEqual(replay.amount("0"), "0")
 
+    def test_synchronous_ledger_calls(self):
+        def deferred(name):
+            return {"kind": "deferred", "effective": True, "steps": [{"op": "LEDGER", "call": {"method": name}}]}
+
+        read, send = deferred("balanceOf(address,address)"), deferred("transfer(address,address,uint256)")
+        calls = [read]*3 + [send]*2 + [read]*3
+        self.assertEqual(replay.title({"entries": calls}), "L1 multicall")
+        self.assertEqual(replay.title({"entries": [send]}), "L2 ledger payment")
+        self.assertNotEqual(replay.title({"entries": calls[3:] + calls[:3]}), "L1 multicall")
+        self.assertEqual(replay.title({"entries": calls[:-1] + [dict(read, effective=False)]}), "Partial settlement")
+
     def test_no_settlement_claim_for_witness(self):
         report = {"source": "witness only", "batches": []}
         page = replay.html(report)

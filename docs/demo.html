@@ -72,7 +72,7 @@ aside details,#end details{margin-top:16px}
 .supply{color:var(--green);font-size:14px;line-height:1.75;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .supply:not(:empty){padding:12px 0 0}
 </style></head>
-<body id="top"><main><div class="mast"><b>EEZ <i>mini</i></b><span>Offline EVM replay</span></div>
+<body id="top"><main><div class="mast"><b>Min<i>EEZ</i></b><span>Offline EVM replay</span></div>
 <section class="hero"><h1>Batch replay</h1><p>11 batches &nbsp; / &nbsp; 16 of 21 entries took effect</p>
 <div class="lanes"><div><strong>Immediate &nbsp; L2 → L1</strong>
 <p>One signed transaction can make several calls. EEZ runs them during the post and checks the results.</p></div>
@@ -148,7 +148,7 @@ aside details,#end details{margin-top:16px}
         <p class="evidence">L1 transaction 0x5cf7620f…65fe77 consumed this answer · root unchanged.</p>
         <details class="step"><summary>
           <span class="num">00</span><span class="route">L1 → L2</span>
-          <span><b>balanceOf</b><small>Return the L2 balance of 300 A to the L1 caller.</small></span></summary>
+          <span><b>balanceOf</b><small>Read 0xe9544f13…d99487 on L2. Return 300 A to the L1 caller.</small></span></summary>
           <dl><dt>op</dt><dd>LEDGER</dd><dt>args</dt><dd>[&quot;0x73f0066b241ab4b71c53e4f9fef81a20156c22c5&quot;, &quot;0xe9544f13db354874d38737396df72c2f5bd99487&quot;]</dd><dt>data</dt><dd>0xf7888aec00000000000000000000000073f0066b241ab4b71c53e4f9fef81a20156c22c5000000000000000000000000e9544f13db354874d38737396df72c2f5bd99487</dd><dt>method</dt><dd>balanceOf(address,address)</dd><dt>result</dt><dd>300000000000000000000</dd><dt>returnData</dt><dd>0x00000000000000000000000000000000000000000000001043561a8829300000</dd><dt>source</dt><dd>0xe9544f13db354874d38737396df72c2f5bd99487</dd><dt>target</dt><dd>0x00000000000000000000000000000000000e0002</dd></dl></details>
         <details class="meta"><summary>Entry 0 · proposed roots and identifiers</summary><dl><dt>after</dt><dd>0xa37c1d19a1ec4389d5bd50cebde13fa13bb94c7121138a9bda48c7bf90b15017</dd><dt>before</dt><dd>0xa37c1d19a1ec4389d5bd50cebde13fa13bb94c7121138a9bda48c7bf90b15017</dd><dt>consumer</dt><dd>0x5cf7620fbf0e302c508d332d63c9aa83e35237d1aa11c4f30e1c01566665fe77</dd><dt>effective</dt><dd>true</dd><dt>index</dt><dd>0</dd><dt>kind</dt><dd>deferred</dd><dt>proxyEntryHash</dt><dd>0x30dc6df818e2ea5614bcc425bf499e420940f70d7a3bd8a02b440aab2b847ada</dd><dt>queueIndex</dt><dd>0</dd><dt>success</dt><dd>true</dd></dl></details>
         </div><div class="entry yes"><div class="entryhead">
@@ -175,7 +175,7 @@ aside details,#end details{margin-top:16px}
         <p class="evidence">L1 transaction 0x5cf7620f…65fe77 consumed this answer · root unchanged.</p>
         <details class="step"><summary>
           <span class="num">00</span><span class="route">L1 → L2</span>
-          <span><b>balanceOf</b><small>Return the L2 balance of 99.402191926712676434 B to the L1 caller.</small></span></summary>
+          <span><b>balanceOf</b><small>Read 0xe9544f13…d99487 on L2. Return 99.402191926712676434 B to the L1 caller.</small></span></summary>
           <dl><dt>op</dt><dd>LEDGER</dd><dt>args</dt><dd>[&quot;0xa983e63c615ba4805ed7c75e1f0ea17a5195002b&quot;, &quot;0xe9544f13db354874d38737396df72c2f5bd99487&quot;]</dd><dt>data</dt><dd>0xf7888aec000000000000000000000000a983e63c615ba4805ed7c75e1f0ea17a5195002b000000000000000000000000e9544f13db354874d38737396df72c2f5bd99487</dd><dt>method</dt><dd>balanceOf(address,address)</dd><dt>result</dt><dd>99402191926712676434</dd><dt>returnData</dt><dd>0x000000000000000000000000000000000000000000000005637b86e6e6e93052</dd><dt>source</dt><dd>0xe9544f13db354874d38737396df72c2f5bd99487</dd><dt>target</dt><dd>0x00000000000000000000000000000000000e0002</dd></dl></details>
         <details class="meta"><summary>Entry 3 · proposed roots and identifiers</summary><dl><dt>after</dt><dd>0xa83154f94a13c347ad2626663315433ed8f372c871c9a97de92ce07bf4052854</dd><dt>before</dt><dd>0xa83154f94a13c347ad2626663315433ed8f372c871c9a97de92ce07bf4052854</dd><dt>consumer</dt><dd>0x5cf7620fbf0e302c508d332d63c9aa83e35237d1aa11c4f30e1c01566665fe77</dd><dt>effective</dt><dd>true</dd><dt>index</dt><dd>3</dd><dt>kind</dt><dd>deferred</dd><dt>proxyEntryHash</dt><dd>0x30655cd1eae903ef2c0683841b4568b238c32bd2cbf262917111045d1758f0ed</dd><dt>queueIndex</dt><dd>3</dd><dt>success</dt><dd>true</dd></dl></details>
         </div>
@@ -334,7 +334,7 @@ aside details,#end details{margin-top:16px}
         <p class="evidence">No matching ExecutionConsumed event survived in this block.</p>
         <details class="step"><summary>
           <span class="num">00</span><span class="route">L1 → L2</span>
-          <span><b>balanceOf</b><small>No effect · Return the L2 balance of 200 A to the L1 caller.</small></span></summary>
+          <span><b>balanceOf</b><small>No effect · Read 0xe9544f13…d99487 on L2. Return 200 A to the L1 caller.</small></span></summary>
           <dl><dt>op</dt><dd>LEDGER</dd><dt>args</dt><dd>[&quot;0x73f0066b241ab4b71c53e4f9fef81a20156c22c5&quot;, &quot;0xe9544f13db354874d38737396df72c2f5bd99487&quot;]</dd><dt>data</dt><dd>0xf7888aec00000000000000000000000073f0066b241ab4b71c53e4f9fef81a20156c22c5000000000000000000000000e9544f13db354874d38737396df72c2f5bd99487</dd><dt>method</dt><dd>balanceOf(address,address)</dd><dt>result</dt><dd>200000000000000000000</dd><dt>returnData</dt><dd>0x00000000000000000000000000000000000000000000000ad78ebc5ac6200000</dd><dt>source</dt><dd>0xe9544f13db354874d38737396df72c2f5bd99487</dd><dt>target</dt><dd>0x00000000000000000000000000000000000e0002</dd></dl></details>
         <details class="meta"><summary>Entry 1 · proposed roots and identifiers</summary><dl><dt>after</dt><dd>0xdd02f6496c4af0944923e8fd986dfe378b3202cb134d53bbdcbb6140179b24cc</dd><dt>before</dt><dd>0xdd02f6496c4af0944923e8fd986dfe378b3202cb134d53bbdcbb6140179b24cc</dd><dt>consumer</dt><dd>null</dd><dt>effective</dt><dd>false</dd><dt>index</dt><dd>1</dd><dt>kind</dt><dd>deferred</dd><dt>proxyEntryHash</dt><dd>0x30dc6df818e2ea5614bcc425bf499e420940f70d7a3bd8a02b440aab2b847ada</dd><dt>queueIndex</dt><dd>1</dd><dt>success</dt><dd>true</dd></dl></details>
         </div><div class="entry no"><div class="entryhead">
@@ -361,7 +361,7 @@ aside details,#end details{margin-top:16px}
         <p class="evidence">No matching ExecutionConsumed event survived in this block.</p>
         <details class="step"><summary>
           <span class="num">00</span><span class="route">L1 → L2</span>
-          <span><b>balanceOf</b><small>No effect · Return the L2 balance of 118.471835359094031792 B to the L1 caller.</small></span></summary>
+          <span><b>balanceOf</b><small>No effect · Read 0xe9544f13…d99487 on L2. Return 118.471835359094031792 B to the L1 caller.</small></span></summary>
           <dl><dt>op</dt><dd>LEDGER</dd><dt>args</dt><dd>[&quot;0xa983e63c615ba4805ed7c75e1f0ea17a5195002b&quot;, &quot;0xe9544f13db354874d38737396df72c2f5bd99487&quot;]</dd><dt>data</dt><dd>0xf7888aec000000000000000000000000a983e63c615ba4805ed7c75e1f0ea17a5195002b000000000000000000000000e9544f13db354874d38737396df72c2f5bd99487</dd><dt>method</dt><dd>balanceOf(address,address)</dd><dt>result</dt><dd>118471835359094031792</dd><dt>returnData</dt><dd>0x0000000000000000000000000000000000000000000000066c208291835cc5b0</dd><dt>source</dt><dd>0xe9544f13db354874d38737396df72c2f5bd99487</dd><dt>target</dt><dd>0x00000000000000000000000000000000000e0002</dd></dl></details>
         <details class="meta"><summary>Entry 4 · proposed roots and identifiers</summary><dl><dt>after</dt><dd>0x6c29f267e50d46ac94fca9ac26c9f93f261ea6e203093b9698e0825e498556ff</dd><dt>before</dt><dd>0x6c29f267e50d46ac94fca9ac26c9f93f261ea6e203093b9698e0825e498556ff</dd><dt>consumer</dt><dd>null</dd><dt>effective</dt><dd>false</dd><dt>index</dt><dd>4</dd><dt>kind</dt><dd>deferred</dd><dt>proxyEntryHash</dt><dd>0x30655cd1eae903ef2c0683841b4568b238c32bd2cbf262917111045d1758f0ed</dd><dt>queueIndex</dt><dd>4</dd><dt>success</dt><dd>true</dd></dl></details>
         </div>

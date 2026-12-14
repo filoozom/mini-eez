@@ -98,6 +98,11 @@ def title(batch):
     names = [method(s) for e in entries for s in e["steps"]]
     if len(entries) == 1 and entries[0]["kind"] == "immediate" and names == ["Transfer"]:
         return "L2 transfer"
+    if entries[0]["kind"] == "deferred" and all(len(e["steps"]) == 1 for e in entries):
+        if names == ["balanceOf"] * 3 + ["transfer"] * 2 + ["balanceOf"] * 3:
+            return "L1 multicall"
+        if names == ["transfer"]:
+            return "L2 ledger payment"
     if names == ["releaseToProxy", "approve", "swapExactIn", "approve", "pull"]:
         return "L2 round trip"
     if names == ["releaseToProxy", "approve", "swap", "approve", "pull"]:
@@ -127,13 +132,13 @@ def describe(step, tokens):
         return {
             "mint": f"Credit {n} on L2 against the vault deposit.",
             "burn": f"Debit {n} on L2 for withdrawal from the vault.",
-            "transfer": f"Send {n} to {short(args[1])} on L2.",
+            "transfer": f"Send {n} from {short(c['source'])} to {short(args[1])} on L2.",
             "release": f"Release {n} from the vault to {short(args[1])}.",
             "releaseToProxy": f"Burn {n} on L2 and release it to the sender’s proxy on L1.",
             "pull": f"Pull {n} into the vault and credit L2.{result}",
         }[name]
     if name == "balanceOf" and len(args) == 2 and c["result"].isdigit():
-        return f"Return the L2 balance of {units(c['result'], args[0])} to the L1 caller."
+        return f"Read {short(args[1])} on L2. Return {units(c['result'], args[0])} to the L1 caller."
     if name == "approve" and len(args) == 2:
         return f"Authorize {short(args[0])} to spend {units(args[1], c['target'])}."
     if name == "swap" and len(args) == 3:
@@ -274,7 +279,7 @@ def html(report, matches=None):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>MinEEZ · Batch replay</title><style>{css}</style></head>
-<body id="top"><main><div class="mast"><b>EEZ <i>mini</i></b><span>{escape(report["source"])}</span></div>
+<body id="top"><main><div class="mast"><b>Min<i>EEZ</i></b><span>{escape(report["source"])}</span></div>
 <section class="hero"><h1>Batch replay</h1><p>{count} &nbsp; / &nbsp; {sub}</p>
 <div class="lanes"><div><strong>Immediate &nbsp; L2 → L1</strong>
 <p>One signed transaction can make several calls. EEZ runs them during the post and checks the results.</p></div>
