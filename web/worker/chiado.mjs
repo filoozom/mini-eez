@@ -15,12 +15,30 @@ function reply(data, status=200) {
   }})
 }
 
+const reads = new Set(['eth_chainId','eth_blockNumber','eth_getBlockByNumber','eth_getLogs',
+  'eth_getTransactionByHash','eth_getTransactionReceipt','eth_getCode','eth_call'])
+class RateLimited extends Error {}
+
 export function client(endpoint) {
   return async calls => {
     const body = calls.map(([method,params],id) => ({jsonrpc:'2.0',id,method,params}))
-    const r = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(body), signal:AbortSignal.timeout(18000), redirect:'manual'})
-    if (!r.ok) throw new Error('RPC unavailable')
+    const request = {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body), signal:AbortSignal.timeout(18000), redirect:'manual'}
+    let r
+    for (let attempt=0; ; attempt++) {
+      r = await fetch(endpoint,request)
+      if (r.ok) break
+      await r.body?.cancel()
+      if (r.status!==429) throw new Error('RPC unavailable')
+      // Retry reads only. Keep the original deadline, respect the provider's
+      // cooldown and leave long waits to an explicit refresh.
+      const after = r.headers.get('retry-after')
+      const delay = !after ? 2*(attempt+1) : /^\d+$/.test(after) ? Number(after) :
+        Math.ceil((Date.parse(after)-Date.now())/1000)
+      if (attempt>=2 || !Number.isFinite(delay) || delay>6 || !body.every(row=>reads.has(row.method)))
+        throw new RateLimited('Chiado is rate limiting requests. Wait a moment and refresh.')
+      await new Promise(resolve=>setTimeout(resolve,1000*Math.max(1,delay)))
+    }
     const replies = await r.json()
     if (!Array.isArray(replies) || replies.length !== body.length) throw new Error('invalid RPC batch')
     const ordered = new Map(replies.map(row => [row.id,row]))
@@ -147,7 +165,8 @@ export async function handle(request, deployment, rpc, sign) {
     catch { return reply({error:'The signer could not verify this batch. Refresh balances and try again.'},422) }
     if (!hash(verdict.digest) || !/^0x[\da-f]{130}$/i.test(verdict.proof)) throw new Error('bad proof')
     return reply({proof:verdict.proof,digest:verdict.digest})
-  } catch {
+  } catch (error) {
+    if (error instanceof RateLimited) return reply({error:error.message},503)
     return reply({error:'Unable to verify Chiado state. Please retry.'},503)
   }
 }

@@ -21,6 +21,7 @@ if [[ ${WITH_WEB:-0} == 1 ]]; then
   cargo clippy --locked -p mini-node --example browser --example attester --target wasm32-wasip1 -- -D warnings
   node web/configure.mjs --check
   node web/test-browser.mjs
+  node web/test-rpc.mjs
 fi
 MINI_FRESH_REPLAY=e2e/.work-offline python3 tools/test_replay.py
 target/release/mini-node explain guest/inputs/b-demo.bin | python3 tools/replay.py

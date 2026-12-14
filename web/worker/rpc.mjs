@@ -33,7 +33,20 @@ const server = createServer({headersTimeout:5000,requestTimeout:12000},async(req
       method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
       body:JSON.stringify(Array.isArray(input)?clean:clean[0]),signal:AbortSignal.timeout(16000)
     })
-    if (!reply.ok) { await reply.body?.cancel(); return finish(502) }
+    if (!reply.ok) {
+      await reply.body?.cancel()
+      // Preserve the cooldown for both the browser API and the optional follower.
+      // Never forward the provider's error body or arbitrary headers.
+      if (reply.status===429) {
+        const after = reply.headers.get('retry-after')
+        if (after) {
+          const seconds = /^\d+$/.test(after) ? Number(after) : Math.ceil((Date.parse(after)-Date.now())/1000)
+          if (Number.isSafeInteger(seconds)) res.setHeader('Retry-After',String(Math.max(1,seconds)))
+        }
+        return finish(429,'{}')
+      }
+      return finish(502)
+    }
     finish(200,await bounded(reply.body,4*1024*1024))
   } catch { finish(502) }
 })
