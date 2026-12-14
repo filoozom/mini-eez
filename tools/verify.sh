@@ -16,11 +16,12 @@ trap 'rm -rf "$scratch"' EXIT
 export MINI_DEMO_WITNESSES="$scratch/batches"
 e2e/offline.sh
 if [[ ${WITH_WEB:-0} == 1 ]]; then
-  for module in web/*.mjs web/dist/*.mjs web/worker/*.mjs; do node --check "$module"; done
+  for module in web/*.mjs web/dist/*.mjs web/dist/*.js web/worker/*.mjs; do node --check "$module"; done
   web/build.sh
   cargo clippy --locked -p mini-node --example browser --example attester --target wasm32-wasip1 -- -D warnings
   node web/configure.mjs --check
   node web/test-browser.mjs
+  node web/test-solidity.mjs
   node web/test-rpc.mjs
 fi
 MINI_FRESH_REPLAY=e2e/.work-offline python3 tools/test_replay.py

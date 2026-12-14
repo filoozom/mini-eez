@@ -33,13 +33,13 @@ def wallet_test(page, base, capture):
             return [user]
         if method == "eth_getTransactionReceipt" and delay_receipt:
             return None
-        assert method in ("eth_chainId", "eth_call", "eth_sendTransaction", "eth_getTransactionReceipt")
+        assert method in ("eth_chainId", "eth_call", "eth_getCode", "eth_sendTransaction", "eth_getTransactionReceipt")
         if method == "eth_sendTransaction":
             tx = req["params"][0]
-            assert tx["to"].lower() in (deployment["gateway"].lower(), deployment["payments"].lower())
+            assert tx["to"].lower() in {deployment[k].lower() for k in ("gateway", "payments", "functions")}
             assert tx["from"] == user and tx["value"] == "0x0"
             sends.append(tx["data"][:10])
-            tx["gas"] = "0x500000"
+            tx["gas"] = "0x7fffff"
         return rpc(method, req["params"])
 
     def install_wallet(tab):
@@ -347,6 +347,73 @@ def wallet_test(page, base, capture):
     assert other.evaluate("localStorage.length") == 0
     other.close()
     assert len(sends) == 9
+    page.locator(".app-actions [href='#builder']").click()
+    editor = page.locator("#function-code")
+    page.locator("[data-example=split]").click()
+    expect(editor).to_have_value("function executeCrossChain() {\n  l1.mint(A, 2 * ONE);\n  l1.deposit(A, 2 * ONE);\n\n"
+                                 "  uint256 n = l2.balanceOf(A, msg.sender);\n  l2.transfer(A, browser, n / 2);\n"
+                                 "  l2.transfer(A, walletProxy, n - n / 2);\n  require(l2.balanceOf(A, msg.sender) == 0);\n}")
+    page.locator("#review-function").click()
+    expect(page.locator("#review-count")).to_contain_text("5 synchronous L2 calls", timeout=25000)
+    review = page.locator("#function-review")
+    expect(review).to_contain_text("Expected balance of this run’s account is 2 A")
+    expect(review).to_contain_text("Send 1 A to your browser account")
+    expect(review).to_contain_text("Send 1 A to your wallet proxy")
+    expect(review).to_contain_text(proxy)
+    expect(review).to_contain_text(address)
+    assert len(sends) == 9
+    if capture:
+        page.screenshot(path=str(capture / "mineez-function-review.png"))
+    page.locator("#function-source > summary").click()
+    expect(page.locator("#source-files")).to_contain_text(editor.input_value())
+    page.locator("#function-review .cancel").click()
+    expect(review).to_be_hidden()
+    editor.fill("function executeCrossChain() {\n  l1.deposit(A, ONE);\n}")
+    page.locator("#review-function").click()
+    expect(page.locator("#code-message")).to_contain_text("Mint enough", timeout=25000)
+    assert len(sends) == 9
+    page.locator("[data-example=split]").click()
+    page.locator("#review-function").click()
+    expect(review).to_be_visible(timeout=25000)
+    submitted = editor.input_value()
+    delay_receipt = True
+    page.locator("#deploy-function").click()
+    expect(page.locator("#progress")).to_contain_text("Waiting for the wallet")
+    pending = page.evaluate("Object.entries(sessionStorage).filter(([k])=>k.startsWith('eez-mini:pending:'))")
+    assert len(pending) == 1
+    recovered = json.loads(pending[0][1])
+    assert recovered["kind"] == "solidity" and recovered["source"] == submitted
+    assert len(sends) == 10
+    page.reload()
+    delay_receipt = False
+    page.locator("#wallet").click()
+    expect(page.locator("#function-status #check-pending")).to_be_enabled()
+    expect(page.locator("#review-function")).to_be_disabled()
+    page.locator("#check-pending").click()
+    expect(page.locator("#function-receipt")).to_contain_text("Balance reads returned 2 A → 0 A", timeout=25000)
+    expect(editor).to_have_value(submitted, timeout=25000)
+    assert not page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('eez-mini:pending:'))")
+    assert len(sends) == 10 and sends[-1] == "0xec2c0c4e"
+    if capture:
+        page.screenshot(path=str(capture / "mineez-function-result.png"), full_page=True)
+    page.locator("#function-receipt a").first.click()
+    expect(page.locator(".batch[open]")).to_contain_text("Solidity function")
+    expect(page.locator(".batch[open]")).to_contain_text("5 of 5 applied")
+    expect(page.locator(".batch[open]")).to_contain_text("L2 balance returned 2 A")
+    expect(page.locator(".batch[open] .function-trace li")).to_have_count(6)
+    page.locator("#open-app").click()
+    page.locator("#send-tokens").click()
+    page.locator("#open-cross").click()
+    for direction, result in (("release", "Tokens released"), ("return", "Tokens returned")):
+        page.locator("#direction").select_option(direction)
+        page.locator("#move-amount").fill("0.25")
+        page.locator("#build-review").click()
+        expect(page.locator("#build-review")).to_have_text("Sign & move tokens")
+        page.locator("#build-review").click()
+        expect(page.locator("#build-flow")).to_contain_text(result, timeout=15000)
+    assert len(sends) == 12
+    page.locator("#swap-tokens").click()
+    print("PASS  Solidity editor, deployed split, receipt replay and two-way proxy custody", flush=True)
     page.evaluate("window.walletEvents.accountsChanged([])")
     expect(page.locator("#wallet")).to_have_text("Connect wallet")
     expect(page.locator("#faucet")).to_be_disabled()
@@ -366,13 +433,13 @@ def wallet_test(page, base, capture):
     expect(page.locator("#identity-origin")).to_contain_text("Key unavailable")
     for selector in ("#review-transfer", "#submit-swap", "#faucet", "#transfer-faucet"):
         expect(page.locator(selector)).to_be_disabled()
-    assert len(sends) == 9 and page.evaluate("localStorage.length") == 0
+    assert len(sends) == 12 and page.evaluate("localStorage.length") == 0
     sibling.close()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     expect(page.locator("#identity")).to_be_hidden()
     expect(page.locator("#account-id")).to_be_empty()
-    print("PASS  Nine Anvil approvals, receipt recovery, wallet proxy control across profiles and eight-call top-up")
+    print("PASS  Twelve Anvil approvals, receipt recovery, wallet proxy control across profiles and eight-call top-up")
 
 
 def exercise(page, base, capture):
@@ -400,6 +467,37 @@ def exercise(page, base, capture):
     expect(page.locator("#send-to")).to_be_enabled()
     expect(page.locator("#send-max")).to_be_disabled()
     snap("transfer")
+    page.locator(".app-actions [href='#builder']").click()
+    editor = page.locator("#function-code")
+    template = "function executeCrossChain() {\n\n  // Write code here\n\n}"
+    expect(editor).to_have_value(template)
+    expect(page.locator("#workshop")).to_be_hidden()
+    snap("builder")
+    page.locator("#snippets button").first.click()
+    page.locator("#snippets button").nth(1).click()
+    page.locator("#snippets button").nth(3).click()
+    assert editor.input_value() == template.replace("// Write code here",
+        "l1.mint(A, ONE);\n  l1.deposit(A, ONE);\n  l2.transfer(A, browser, ONE);")
+    page.locator("#snippets button").nth(2).click()
+    page.locator("#snippets button").nth(2).click()
+    assert "uint256 n2 = l2.balanceOf(A, msg.sender);" in editor.input_value()
+    page.locator("#check-code").click()
+    expect(page.locator("#code-message")).to_contain_text("Compiled successfully", timeout=25000)
+    editor.fill(template.replace("// Write code here", "l2.mint(A, ONE);"))
+    page.locator("#check-code").click()
+    expect(page.locator("#code-message")).to_contain_text("Line 3", timeout=25000)
+    expect(page.locator("#code-message")).to_contain_text("l1.mint")
+    page.locator("#reset-function").click()
+    expect(editor).to_have_value(template)
+    page.locator("[data-example=split]").click()
+    assert editor.bounding_box()["width"] > 230
+    snap("solidity")
+    page.locator("#see-interfaces").click()
+    expect(page.locator("#ledger-interface")).to_contain_text("function balanceOf")
+    expect(page.locator("#bridge-interface")).to_contain_text("function burn")
+    expect(page.locator("#ledger-interface")).not_to_contain_text("view")
+    assert page.locator(".interface-grid pre").evaluate_all("els => els.every(el => el.scrollWidth <= el.clientWidth)")
+    snap("interfaces")
     page.locator("nav a[href='#architecture']").click()
     page.locator("[data-route=demo]").click()
     expect(page.locator("#auth-description")).to_contain_text("without an ML-DSA signature")
@@ -509,7 +607,7 @@ def main():
                 if args.capture:
                     page.screenshot(path=str(args.capture / f"eez-read-only-{width}.png"), full_page=True)
             assert not errors, errors
-            print(f"PASS  {width}px · overview, both routes, Chiado replay, search, live quote and export", flush=True)
+            print(f"PASS  {width}px · overview, Solidity editor, L2 interfaces, Chiado replay, search, live quote and export", flush=True)
             context.close()
         browser.close()
 

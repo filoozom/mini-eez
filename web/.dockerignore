@@ -29,4 +29,8 @@
 !worker/chiado.mjs
 !worker/attester.wasm
 !dist/builder.mjs
-!dist/program.json
+!dist/layers.mjs
+!dist/verification.mjs
+!dist/solidity.mjs
+!dist/compiler.js
+!dist/function-account.json

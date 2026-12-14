@@ -4,13 +4,14 @@ import {explorer, loadingExplorer} from './explorer.mjs'
 import {networkSession} from './wallet.mjs'
 import {setupTransfer, transferOf} from './transfer.mjs'
 import {setupBuilder} from './builder.mjs'
+import {setupLayers} from './layers.mjs'
 import deployment from './deployment.mjs'
 
 const payments = Boolean(deployment.payments)
 for (const el of $$('.has-payments')) show(el,payments)
-for (const el of $$('.has-builder')) show(el,Boolean(deployment.builder))
+for (const el of $$('.has-builder')) show(el,Boolean(deployment.functions))
 const special = () => page==='builder' || page==='layers'
-const pages = {layers:$('#swap'),...(deployment.builder && {builder:$('#swap')}),swap:$('#swap'), transfer:$('#swap'), ...(payments && {multicall:$('#swap')}), activity:$('#activity')}
+const pages = {layers:$('#swap'),...(deployment.functions && {builder:$('#swap')}),swap:$('#swap'), transfer:$('#swap'), ...(payments && {multicall:$('#swap')}), activity:$('#activity')}
 let page, account = 'user', source = 'user', state, last, operation, busy = false, selectedBatch
 const live = networkSession(deployment, run)
 const active = () => Boolean(live.wallet && state?.user)
@@ -75,7 +76,7 @@ async function navigate() {
   }
   for (const section of [$('#home'),$('#swap'),$('#activity')]) show(section,section === (pages[page] || $('#home')))
   current('nav a, .app-actions a', page)
-  document.title = 'MinEEZ · ' + ({builder:'Transaction builder',layers:'Move between layers',swap:'Swap',transfer:'Transfer',multicall:'Multicall',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
+  document.title = 'MinEEZ · ' + ({builder:'Solidity builder',layers:'Move between layers',swap:'Swap',transfer:'Transfer',multicall:'Multicall',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
   const inApp = page === 'swap' || isTransfer() || special()
   $('#open-app').href = inApp ? '#activity' : '#swap'
   $('#open-app').textContent = inApp ? 'Batches' : 'Open dApp'
@@ -84,7 +85,7 @@ async function navigate() {
   show($('#failure'), false)
   if (!pages[page]) return
   if (page === 'activity') {
-    if (state) explorer(state,selectedBatch)
+    if (state) explorer(state,selectedBatch,run)
     else loadingExplorer()
   } else render()
   if (!state && !busy) await perform('start')
@@ -273,7 +274,8 @@ function identity() {
 }
 
 function render() {
-  show($('#workshop'),special())
+  show($('#workshop'),page==='layers')
+  show($('#code-lab'),page==='builder')
   show($('#usual'),!special())
   show($('#open-cross'),page==='transfer' && source==='user')
   const sending = isTransfer()
@@ -290,6 +292,7 @@ function render() {
   identity()
   if (special()) show($('#identity'),false)
   builder.render({page,state,busy})
+  layers.render({page,state,busy})
   $('#account-note').textContent = visibleAccount() === 'user'
     ? 'Your ML-DSA key stays in this browser for this site. Another browser gets a different L2 account. If you clear site data, your wallet cannot recover the key.'
     : visibleAccount()==='proxy'
@@ -313,6 +316,7 @@ function render() {
     }
     contract('Gateway',deployment.gateway)
     if (payments) contract('Payment router',deployment.payments)
+    if (deployment.functions) contract('Solidity factory',deployment.functions)
     if (deployment.localTest) info.append('Local test')
     else info.append(external('Get test xDAI for gas','https://faucet.gnosischain.com/?chain=chiado'))
     show(info,true)
@@ -325,8 +329,10 @@ function render() {
       multi ? 'One Chiado transaction makes eight synchronous calls to the MinEEZ ledger.' :
       sending ? 'Tokens stay on L2. Your Ethereum wallet pays the gas on Chiado.' :
         'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
-  if(special() && !readOnly()) $('#session-description').textContent=page==='builder' ?
-    'One wallet approval deploys a new contract on Chiado and runs the steps in order. If a step fails, the whole transaction reverts.' :
+  if (page==='builder') $('#session-description').textContent=readOnly() ?
+    'Write and compile Solidity in your browser. This host has signing disabled.' :
+    'Deploy a function on Chiado that reads and updates MinEEZ in one transaction.'
+  if (page==='layers' && !readOnly()) $('#session-description').textContent=
     'Your L2 key controls an ERC-20 balance on Chiado through its EEZ proxy. Your connected wallet only pays gas.'
   for (const el of $$('[data-account], #amount, #wallet, #refresh, #refresh-activity'))
     el.disabled = busy || pending()
@@ -366,7 +372,7 @@ function render() {
 
 function progress(text,hash) {
   // Keep recovery near the address on reload and ongoing progress by the submit button.
-  const target = special() ? $('#build-status') : !operation && pending() ? $('#identity') : $('#trade').parentElement
+  const target = page==='builder' ? $('#function-status') : page==='layers' ? $('#build-status') : !operation && pending() ? $('#identity') : $('#trade').parentElement
   const status = $('#transaction-status')
   if (status.parentElement !== target) target.append(status)
   $('#progress').textContent = text
@@ -400,8 +406,9 @@ async function perform(action, n, transfer) {
       const index = data.index
       const latest = state.batches[index]
       const receipt = {action,batch:index+1,block:latest.block,receipt:data.receipt}
-      if (['builder','release','return'].includes(action)) {
-        builder.settled(latest,action)
+      if (['builder','solidity','release','return'].includes(action)) {
+        if (action==='solidity') builder.settled(latest,data,transfer)
+        else if (action!=='builder') layers.settled(latest,action)
         progress('Settled in block '+numbered(latest.block)+'.',latest.post)
       } else if (['transfer','pay','topup'].includes(action)) {
         const sent = transferOf(latest,state)
@@ -421,7 +428,7 @@ async function perform(action, n, transfer) {
       progress('A prior transaction needs a receipt check. This will not send another transaction.', live.pending)
     } else progress('')
     $('#network').dataset.state = 'ready'
-    if (page === 'activity') explorer(state,selectedBatch)
+    if (page === 'activity') explorer(state,selectedBatch,run)
   } catch (error) {
     progress(textError(error),pending() ? live.pending : null)
     if (!state || page === 'activity') failure(error)
@@ -475,6 +482,7 @@ $('#fund-form').onsubmit = event => {
 }
 for (const el of $$('.close,.cancel')) el.onclick = () => el.closest('dialog').close()
 const builder=setupBuilder(live,perform)
+const layers=setupLayers(live,perform)
 const transferForm = setupTransfer(live, {
   connect: () => perform('connect'),
   submit: intent => perform(intent.kind,BigInt(intent.amount),intent),

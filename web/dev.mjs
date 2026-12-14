@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {runtime} from './dist/runtime.mjs'
 import {client,handle} from './worker/chiado.mjs'
 import chiado from './dist/deployment.mjs'
+import {compiler} from './solc.mjs'
 
 const test = process.argv.includes('--anvil')
 const deployment = test ? JSON.parse(readFileSync(new URL('../contracts/deployments/web.json',import.meta.url))) : chiado
@@ -12,7 +13,7 @@ const port = test ? 4189 : 4188
 const origin = 'http://' + address + ':' + port
 const rpc = client(test ? 'http://127.0.0.1:18845' : 'https://rpc.chiadochain.net')
 const module = test && new WebAssembly.Module(readFileSync(new URL('worker/attester.wasm',import.meta.url)))
-const types = {html:'text/html',css:'text/css',mjs:'text/javascript',json:'application/json',svg:'image/svg+xml',
+const types = {html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',svg:'image/svg+xml',
   txt:'text/plain',woff2:'font/woff2',wasm:'application/wasm'}
 const server = createServer(async (req,res) => {
   const close = status => { res.writeHead(status); res.end() }
@@ -32,6 +33,11 @@ const server = createServer(async (req,res) => {
       return res.end(Buffer.from(await reply.arrayBuffer()))
     }
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+    if (file==='solc-0.8.34.js' && req.method==='GET') {
+      const source=await compiler()
+      res.writeHead(200,{'Content-Type':'text/javascript'})
+      return res.end(source)
+    }
     const type = types[file.split('.').at(-1)]
     if (req.method !== 'GET' || !/^[a-z0-9-]+\.[a-z0-9]+$/i.test(file) || !type) return close(404)
     let data

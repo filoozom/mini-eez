@@ -1,0 +1,88 @@
+// Check Solc, local EVM discovery, the Rust ledger and signed calldata together.
+// This harness has no network provider and uses the public test scalar 1.
+import {readFileSync as file} from 'node:fs'
+import {createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+import {compile,standard} from './test-compiler.mjs'
+import {runtime} from './dist/runtime.mjs'
+import {template,examples,ledger,bridge,compilerVersion} from './dist/solidity.mjs'
+import {unit} from './dist/ui.mjs'
+import deployment from './dist/deployment.mjs'
+
+const read=name=>file(new URL(name,import.meta.url))
+const run=runtime(new WebAssembly.Module(read('dist/mini.wasm')))
+const sign=runtime(new WebAssembly.Module(read('worker/attester.wasm')))
+const d={...deployment,proofSigner:'0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'}
+const secret='0x'+'1'.padStart(64,'0'), seed='0x'+'ac'.repeat(32)
+const wallet='0x'+'44'.repeat(20), nonce='0x'+'22'.repeat(32)
+const snapshot={l1Block:d.registrationBlock,blockHash:'0x'+'23'.repeat(32),root:d.initialRoot,logs:[],demo:null,
+  held:{A:'0',B:'0'},wallet}
+run({action:'live',seed,deployment:d,snapshot:{...snapshot,wallet:null}})
+snapshot.proxy=run({action:'walletAccount',owner:wallet}).to
+const state=run({action:'live',seed,deployment:d,snapshot})
+const discover=({creation,runtime})=>run({action:'discoverFunction',creation,runtime,wallet,nonce})
+const build=text=>compile(text,d,state)
+const invoke=body=>discover(build(template.replace('// Write code here',body)))
+
+assert.ok(read('dist/index.html').toString().includes('>'+template+'</textarea>'))
+assert.throws(()=>build(template),/Add a call/)
+assert.throws(()=>build(template+' function other() {}'),/Keep one function/)
+assert.throws(()=>invoke('l2.mint(A, ONE);'),/Line 3 .*l1.mint/)
+assert.throws(()=>invoke('assembly { stop() } l2.balanceOf(A, browser);'),/supplied/)
+assert.throws(()=>invoke('browser.call(""); l2.balanceOf(A, browser);'),/Only l1/)
+assert.throws(()=>invoke('l1.mint(A, ONE);'),/at least one L2/)
+assert.throws(()=>invoke('l1.deposit(A, ONE);'),/Mint enough/)
+assert.throws(()=>invoke('l1.mint(A, ONE); l1.deposit(A, ONE);'),/Send or withdraw/)
+assert.throws(()=>invoke('l2.transfer(A, browser, ONE);'),/Deposit enough/)
+assert.throws(()=>invoke('l1.mint(A, ONE); l1.deposit(A, ONE); l1.withdraw(B, ONE);'),/Deposit enough/)
+assert.throws(()=>invoke('l2.balanceOf(A, msg.sender);'.repeat(9)),/eight calls/)
+assert.throws(()=>invoke('l2.balanceOf(A, browser); while (true) {}'),/reverted|gas/)
+assert.throws(()=>discover(build(examples.check)),/Need one A/)
+assert.equal(invoke('if (l2.balanceOf(A, browser) == 0) { l2.balanceOf(B, browser); }').steps.length,2)
+assert.equal(invoke('if (l2.balanceOf(A, browser) > 0) { l2.balanceOf(B, browser); }').steps.length,1)
+
+for (const [name,ops,reads] of [
+  ['send',[0,1,2,3],[unit]],
+  ['split',[0,1,2,3,3,2],[2n*unit,0n]],
+  ['withdraw',[0,1,2,4,2],[unit,0n]]
+]){
+  const compiled=build(examples[name])
+  assert.equal(compiled.text,examples[name])
+  const sources=compiled.input.stdJsonInput.sources
+  assert.ok(sources['Function.sol'].content.includes(compiled.text))
+  for (const abi of [ledger,bridge]) assert.ok(sources['MinEEZ.sol'].content.includes(abi))
+  const {steps,creationHash,runtimeHash}=discover(compiled)
+  assert.equal(run({action:'codeHash',code:compiled.runtime}),runtimeHash)
+  assert.deepEqual(steps.map(s=>s.op),ops)
+  const intent={kind:'solidity',user:wallet,nonce,steps,creationHash,root:state.root}
+  const review=run({action:'reviewProgram',intent,snapshot})
+  assert.notEqual(review.account,review.program)
+  assert.deepEqual(review.reads.map(r=>BigInt(r.value)),reads)
+  if (name==='split') {
+    assert.equal(steps[3].to,state.user.address)
+    assert.equal(steps[4].to.toLowerCase(),state.proxy.address.toLowerCase())
+    assert.equal(steps[3].amount,String(unit))
+    assert.equal(steps[4].amount,String(unit))
+  }
+  const {witness}=run({action:'build',intent,snapshot})
+  const request={intent,snapshot,witness}
+  const {proof,digest}=sign({...request,deployment:d,secret})
+  const finish={action:'finish',...request,proof,digest,creation:compiled.creation}
+  const tx=run(finish)
+  assert.equal(tx.to.toLowerCase(),d.functions.toLowerCase())
+  assert.equal(tx.data.slice(0,10),'0xec2c0c4e')
+  assert.ok(tx.data.includes(compiled.creation.slice(2)))
+  assert.throws(()=>run({...finish,creation:compiled.creation+'00'}),/changed/)
+  for(const change of [{nonce:creationHash},{creationHash:nonce},{user:d.vault},{steps:steps.slice(1)}])
+    assert.throws(()=>sign({...request,intent:{...intent,...change},deployment:d,secret}))
+  assert.throws(()=>discover({...compiled,runtime:'0x00ff'}),/Unexpected/)
+}
+const account=JSON.parse(read('dist/function-account.json'))
+assert.equal(account.compilerVersion,compilerVersion)
+for (const [path,{content}] of Object.entries(account.stdJsonInput.sources))
+  assert.equal(content,read('../contracts/'+path).toString())
+const compiled=standard(account.stdJsonInput).contracts['src/MiniFunctionAccount.sol'].MiniFunctionAccount.evm
+assert.equal(run({action:'codeHash',code:'0x'+compiled.bytecode.object}),d.functionAccountInitCodeHash)
+assert.equal(createHash('sha256').update(Buffer.from(compiled.deployedBytecode.object,'hex')).digest('hex'),
+  d.functionAccountCodeSha256)
+console.log('PASS  Solidity source, real compiler, branching EVM calls, token budgets, proof binding and account bytecode')

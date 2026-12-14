@@ -6,6 +6,7 @@ target/
 *.pem
 *.key
 web/.openai/
+web/.cache/
 secrets/
 docker-compose.override.yaml
 contracts/out/

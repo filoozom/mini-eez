@@ -1,8 +1,11 @@
 import {$, format, numbered, node, short} from './ui.mjs'
 import {transferOf} from './transfer.mjs'
+import {liveExample} from './solidity.mjs'
+import {verifiedFunction} from './verification.mjs'
 
 const sig = step => step?.call?.method?.split('(')[0] || step?.op
 function title(batch) {
+  if (batch.functionAccount) return 'Solidity function'
   if (batch.program) return 'Transaction builder'
   const entries = batch.entries
   const ops = entries.flatMap(e => e.steps)
@@ -37,15 +40,57 @@ function section(label, content, status) {
   return detail
 }
 
-function inspect(batch, history) {
+function functionSource(batch,run) {
+  const content=node('div','verified-function')
+  const details=section('View Function.sol from Sourcify',content)
+  let loading=false,loaded=false
+  details.ontoggle=async()=>{
+    if (!details.open || loading || loaded) return
+    loading=true
+    content.textContent='Checking the source against the deployed code…'
+    try {
+      const source=await verifiedFunction(batch,run)
+      content.replaceChildren(node('pre','',source),node('p','good','Sourcify verified the source. The runtime hash matches the Chiado receipt.'))
+      loaded=true
+    } catch {
+      content.textContent='Matching source unavailable. Reopen this section to retry or check the contract on Sourcify.'
+    } finally { loading=false }
+  }
+  return details
+}
+
+function inspect(batch, history, run) {
   const body = node('div', 'batch-body')
   const [a,b] = batch.supply
   const n = batch.entries.filter(e => e.effective).length
   const amount = (change, symbol) => format(change.before,18) + ' to ' + format(change.settled,18) + ' ' + symbol
   const transfer = transferOf(batch, history)
   if (batch.program) {
-    body.append(node('p','','One wallet transaction deployed a new contract and ran '+batch.plan.length+' steps. The faucet is on Chiado. The other '+n+' calls went through EEZ.'),
-      fields({'New contract':batch.program,'Plan hash':batch.planHash}))
+    const compiled=Boolean(batch.functionAccount)
+    const what=compiled?'This transaction deployed a Solidity function and a single-use account. The function made ':
+      'This transaction deployed a fixed plan and made '
+    const example=batch.post===liveExample
+    body.append(node('p','',example?
+      'Check funds ran on Chiado. The wallet proxy held less than 1 A, so the function also read the browser balance. Together the two accounts met the 1 A minimum.':
+      what+n+' synchronous L2 call'+(n===1?'':'s')+' through EEZ.'))
+    let index=0
+    const lines=node('ol','function-trace')
+    for (const step of batch.plan) {
+      const entry=step.op===0?null:batch.entries[index++]
+      const result=entry?.steps[0]?.call?.result
+      const value=format(step.op===2?result:step.amount,18)+' '+step.token
+      const owner=example?(index===1?'wallet proxy':'browser account'):
+        BigInt(step.account)===0n?'this run’s account':short(step.account)
+      const action=['Faucet minted '+value+' on Chiado','Vault credited '+value+' on L2',
+        'L2 balance returned '+value+' for '+owner,'L2 sent '+value+' to '+short(step.account),'Vault released '+value+' on Chiado'][step.op]
+      const line=node('li')
+      if (compiled) line.append(node('code','',['l1.mint','l1.deposit','l2.balanceOf','l2.transfer','l1.withdraw'][step.op]+'() '))
+      line.append(action+(entry?.consumptionLog==null?'':' · EEZ log '+entry.consumptionLog))
+      lines.append(line)
+    }
+    body.append(lines)
+    if (compiled && !history.localTest) body.append(functionSource(batch,run))
+    body.append(fields({'New contract':batch.program,'Call account':batch.functionAccount}))
     if (!history.localTest) {
       const source=node('a','text','Inspect contract on Sourcify ↗')
       source.href='https://repo.sourcify.dev/10200/'+batch.program
@@ -107,6 +152,7 @@ function inspect(batch, history) {
   body.append(section('Verification details', fields({
     'Chain ID':batch.chainId, 'Registry':batch.registry, 'Rollup ID':batch.rollupId,
     'Attester':batch.attester, 'Poster':batch.poster, 'Vault':batch.vault,
+    'Creation code hash':batch.creationHash,'Runtime code hash':batch.runtimeHash,'Plan hash':batch.planHash,
     'Batch digest':batch.publicInputsHash, 'Witness':numbered(batch.witnessBytes) + ' bytes',
     'Trie paths':numbered(batch.trieBytes) + ' bytes', 'Keys touched':batch.keysTouched,
     'Gas used':batch.gasUsed == null ? undefined : numbered(batch.gasUsed)
@@ -114,7 +160,7 @@ function inspect(batch, history) {
   return body
 }
 
-function card(batch, index, history, target) {
+function card(batch, index, history, target, run) {
   const detail = node('details','batch')
   const n = batch.entries.filter(row => row.effective).length
   const total = batch.entries.length
@@ -129,7 +175,7 @@ function card(batch, index, history, target) {
     node('span','tag ' + (all ? 'good' : 'note'),status))
   detail.append(summary)
   function populate() {
-    if (detail.open && !detail.querySelector('.batch-body')) detail.append(inspect(batch, history))
+    if (detail.open && !detail.querySelector('.batch-body')) detail.append(inspect(batch, history, run))
   }
   detail.ontoggle = populate
   if (target === index + 1 || target === batch.post) {
@@ -140,7 +186,7 @@ function card(batch, index, history, target) {
   return detail
 }
 
-export function explorer(history, target) {
+export function explorer(history, target, run) {
   const complete = history.batches.length
   const effective = history.batches.flatMap(b => b.entries).filter(e => e.effective).length
   const intro = history.localTest ? 'Local Anvil · Wallet activity. ' : 'Gnosis Chiado · Rollup ' + history.rollupId + '. '
@@ -171,14 +217,14 @@ export function explorer(history, target) {
   search.value = ''
   const records = history.batches.map((batch,i) => {
     const text = [batch.block, batch.post, batch.settledRoot, batch.preRoot, batch.publicInputsHash, title(batch),
-      batch.wallet,batch.program,...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer,
+      batch.wallet,batch.program,batch.functionAccount,batch.creationHash,batch.runtimeHash,...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer,
         ...e.steps.flatMap(step => [step.to,step.call?.source,step.call?.target,...(step.call?.args || [])])])].join(' ').toLowerCase()
     return {batch,i,text}
   }).reverse()
   function filter(focus) {
     const q = search.value.toLowerCase().trim()
     const matches = records.filter(r => r.text.includes(q))
-    $('#batches').replaceChildren(...matches.map(r => card(r.batch, r.i, history, focus)))
+    $('#batches').replaceChildren(...matches.map(r => card(r.batch, r.i, history, focus, run)))
     if (!matches.length) {
       const empty = node('p','empty',q ? 'No matching batches.' : 'No batches yet. ')
       if (!q) {

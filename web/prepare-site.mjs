@@ -2,6 +2,7 @@
 import {readFileSync,copyFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {compiler} from './solc.mjs'
 
 const root = fileURLToPath(new URL('.',import.meta.url))
 const dest = resolve(process.argv[2] || '.')
@@ -12,8 +13,10 @@ const copy = (from,to=from) => copyFileSync(resolve(root,from),resolve(dest,to))
 mkdirSync(resolve(dest,'public'),{recursive:true})
 for (const name of ['app.mjs','architecture.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs','transfer.mjs',
   'runtime.mjs','deployment.mjs','mini.wasm','mark.svg','layers.svg','styles.css',
+  'builder.mjs','layers.mjs','verification.mjs','solidity.mjs','compiler.js','function-account.json',
   'geist.woff2','geist-mono.woff2','geist-LICENSE.txt','geist-mono-LICENSE.txt'])
   copy('dist/'+name,'public/'+name)
+writeFileSync(resolve(dest,'public/solc-0.8.34.js'),await compiler())
 for (const file of ['index.html','runtime.mjs','deployment.mjs']) copy('dist/'+file,'worker/'+file)
 for (const name of ['index.ts','attester.wasm','chiado.mjs']) copy('worker/'+name)
 copy('dist/mark.svg','public/favicon.svg')
