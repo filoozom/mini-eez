@@ -92,6 +92,8 @@ impl Chain {
         }
         let bh = keccak256(seed);
         let mut evm = sim::ctx(&mut self.db, &self.head, 10200).build_mainnet();
+        // Ethereum numbers receipt logs across every transaction in the block.
+        let mut next_log = 0u64;
         for raw in raws {
             let hash = keccak256(raw);
             let tx = TxEnvelope::decode_2718_exact(raw)?;
@@ -101,9 +103,11 @@ impl Chain {
                 .logs()
                 .iter()
                 .map(|l| {
+                    let position = next_log;
+                    next_log += 1;
                     json!({"address":l.address,
                 "topics":l.topics(),"data":l.data.data,"transactionHash":hash,"blockHash":bh,
-                "blockNumber":qty(n)})
+                "blockNumber":qty(n),"logIndex":qty(position)})
                 })
                 .collect();
             self.logs.extend(logs.iter().cloned());
