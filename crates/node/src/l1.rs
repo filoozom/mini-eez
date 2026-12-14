@@ -9,6 +9,20 @@ use serde_json::{Value, json};
 #[cfg(not(target_os = "wasi"))]
 use std::time::Duration;
 
+#[cfg(not(target_os = "wasi"))]
+#[derive(Debug)]
+struct RateLimited(Option<u64>);
+
+#[cfg(not(target_os = "wasi"))]
+impl std::fmt::Display for RateLimited {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RPC rate limited (HTTP 429)")
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
+impl std::error::Error for RateLimited {}
+
 // ------------------------------------------------------------------ JSON-RPC client
 
 #[derive(Clone)]
@@ -60,13 +74,22 @@ impl Rpc {
     fn raw_with_retries(&self, body: &Value) -> Result<Value> {
         let mut r = self.raw_once(body);
         for i in 1..3 {
-            if r.is_ok() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(200 * i));
+            let Err(error) = &r else { break };
+            let delay = if let Some(RateLimited(after)) = error.downcast_ref() {
+                let seconds = after.unwrap_or(2 * i).max(1);
+                // Leave long or indefinite cooldowns to the operator.
+                if seconds > 30 {
+                    break;
+                }
+                Duration::from_secs(seconds)
+            } else {
+                Duration::from_millis(200 * i)
+            };
+            std::thread::sleep(delay);
             r = self.raw_once(body);
         }
-        r
+        let method = body["method"].as_str().unwrap_or("batch");
+        r.with_context(|| format!("RPC {method} failed"))
     }
 
     #[cfg(not(target_os = "wasi"))]
@@ -82,6 +105,10 @@ impl Rpc {
             .send(serde_json::to_vec(body)?)
             .context("RPC request failed")?;
         let status = resp.status();
+        if status.as_u16() == 429 {
+            let after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|n| n.parse().ok());
+            return Err(RateLimited(after).into());
+        }
         let text = resp.body_mut().with_config().limit(64 << 20).read_to_string()?;
         let reply: Value =
             serde_json::from_str(&text).with_context(|| format!("invalid JSON from RPC (HTTP {status})"))?;

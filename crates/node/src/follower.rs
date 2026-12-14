@@ -20,7 +20,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-const CHUNK: u64 = 500;
+// Match the browser's Chiado log window. Smaller windows multiply the block-hash
+// and root reads even across empty history and exhaust the public RPC budget.
+const CHUNK: u64 = 5_000;
 
 /// What L1 did with one post.
 pub struct Outcome {

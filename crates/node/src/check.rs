@@ -1,5 +1,5 @@
 //! Keyless preflight for the one-manager, one-attester deployment in Deploy.s.sol.
-use crate::l1::{Deployment, Rpc, as_addr, as_bytes, as_u64, root_of, to_l2};
+use crate::l1::{Deployment, Rpc, as_addr, as_b256, as_bytes, as_u64, root_of, to_l2};
 use crate::{call_words, word_addr, word_u256};
 use alloy_primitives::{Address, B256, U256, hex};
 use anyhow::{Context, Result, ensure};
@@ -46,7 +46,7 @@ pub fn deployment(rpc: &Rpc, d: &Deployment) -> Result<Value> {
     let rid = word_u256(U256::from(d.rollup_id));
     let registration = view(rpc, head.hash, d.eez, "rollups(uint64)", &[rid])?;
     ensure!(registration.len() >= 64 && registration[..32] == word_addr(manager), "registry manager mismatch");
-    for (contract, sig, args, expected) in [
+    let mut checks = vec![
         (d.eez, "PROXY_INIT_CODE_HASH()", vec![], d.init_code_hash.0),
         (d.vault, "eez()", vec![], word_addr(d.eez)),
         (d.vault, "rollupId()", vec![], rid),
@@ -64,10 +64,7 @@ pub fn deployment(rpc: &Rpc, d: &Deployment) -> Result<Value> {
         (manager, "threshold()", vec![], word_u256(U256::ONE)),
         (manager, "verificationKey(address)", vec![word_addr(d.proof_system)], d.vkey.0),
         (d.proof_system, "signer()", vec![], word_addr(signer)),
-    ] {
-        let got = view(rpc, head.hash, contract, sig, &args)?;
-        ensure!(got == expected, "deployment mismatch for {sig} at {contract}");
-    }
+    ];
     if let Some(field) = d.json.get("gateway") {
         let gateway = as_addr(field)?;
         for (sig, expected) in [
@@ -79,7 +76,34 @@ pub fn deployment(rpc: &Rpc, d: &Deployment) -> Result<Value> {
             ("amm()", word_addr(amm)),
             ("proofSystem()", word_addr(d.proof_system)),
         ] {
-            ensure!(view(rpc, head.hash, gateway, sig, &[])? == expected, "gateway mismatch for {sig}");
+            checks.push((gateway, sig, vec![], expected));
+        }
+    }
+    if let Some(field) = d.json.get("payments") {
+        let payments = as_addr(field)?;
+        for (sig, expected) in [
+            ("eez()", word_addr(d.eez)),
+            ("rid()", rid),
+            ("ledger()", word_addr(d.ledger_proxy)),
+            ("tokenA()", word_addr(a)),
+            ("tokenB()", word_addr(b)),
+            ("proofSystem()", word_addr(d.proof_system)),
+            ("accountInitCodeHash()", as_b256(&d.json["accountInitCodeHash"])?.0),
+        ] {
+            checks.push((payments, sig, vec![], expected));
+        }
+    }
+    // Keep requests small enough for public providers. Every getter reads the same block.
+    for group in checks.chunks(8) {
+        let calls: Vec<_> = group
+            .iter()
+            .map(|(to, sig, args, _)| {
+                let data = hex::encode_prefixed(call_words(sig, args));
+                ("eth_call", json!([{"to":to,"data":data},{"blockHash":head.hash}]))
+            })
+            .collect();
+        for ((contract, sig, _, expected), value) in group.iter().zip(rpc.batch(&calls)?) {
+            ensure!(as_bytes(&value)? == *expected, "deployment mismatch for {sig} at {contract}");
         }
     }
     ensure!(rpc.block_hash(head.number)? == head.hash, "reorg during deployment check");
