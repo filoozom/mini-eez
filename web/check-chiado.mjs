@@ -18,7 +18,7 @@ const rpc = calls => {
 const manifest = JSON.parse(load('../contracts/deployments/chiado.json'))
 for (const [k,v] of Object.entries(d)) assert.equal(manifest[k],v,k)
 const receipts = JSON.parse(load('../docs/chiado-receipts.json'))
-assert.equal(receipts.length,17)
+assert.equal(receipts.length,19)
 assert.equal(new Set(receipts.map(r=>r.transactionHash)).size,receipts.length)
 const [chain,finalized] = await rpc([['eth_chainId',[]],['eth_getBlockByNumber',['finalized',false]]])
 assert.equal(Number(chain),10200)
@@ -38,17 +38,25 @@ for (let i=0; i<receipts.length; i+=4) {
       assert.equal(r.to.toLowerCase(),d.eez.toLowerCase())
     }
     if (i+j===15) assert.equal(r.contractAddress.toLowerCase(),d.gateway.toLowerCase())
-    if (i+j===16) assert.equal(r.to.toLowerCase(),'0x4e59b44847b379578588920ca78fbf26c0b4956c')
+    if (i+j>=16) assert.equal(r.to.toLowerCase(),'0x4e59b44847b379578588920ca78fbf26c0b4956c')
     fees += BigInt(r.gasUsed)*BigInt(r.effectiveGasPrice)
   }
 }
 console.log('PASS ',receipts.length,'receipts finalized at or before block',Number(finalized.number),'·',fees.toString(),'wei in test gas')
-const addresses = ['eez','rollupManager','proofSystem','vault','amm','gateway','tokenA','tokenB','payments']
-const codes = await rpc(addresses.map(key=>['eth_getCode',[d[key],finalized.number]]))
-for (const [i,code] of codes.entries()) assert(code.length>4,addresses[i])
-assert.equal(createHash('sha256').update(Buffer.from(codes.at(-1).slice(2),'hex')).digest('hex'),d.paymentsCodeSha256)
-const [accountHash] = await rpc([['eth_call',[{to:d.payments,data:'0x5b3fb82f'},finalized.number]]])
+for (const addresses of [['eez','rollupManager','proofSystem','vault','amm','gateway','tokenA','tokenB'],
+                          ['payments','builder','functions']]) {
+  const codes = await rpc(addresses.map(key=>['eth_getCode',[d[key],finalized.number]]))
+  for (const [i,code] of codes.entries()){
+    const key=addresses[i]
+    assert(code.length>4,key)
+    if (d[key+'CodeSha256'])
+      assert.equal(createHash('sha256').update(Buffer.from(code.slice(2),'hex')).digest('hex'),d[key+'CodeSha256'])
+  }
+}
+const [accountHash,functionHash] = await rpc([[d.payments,'0x5b3fb82f'],[d.functions,'0xfcd985d7']]
+  .map(([to,data])=>['eth_call',[{to,data},finalized.number]]))
 assert.equal(accountHash,d.accountInitCodeHash)
+assert.equal(functionHash,d.functionAccountInitCodeHash)
 const wallet = '0x'+randomBytes(20).toString('hex')
 const current = await snapshot(rpc,d,wallet)
 const run = wasm('dist/mini.wasm')

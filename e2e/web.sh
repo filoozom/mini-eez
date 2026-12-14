@@ -18,6 +18,11 @@ deploy
 (cd "$ROOT/contracts" && DEPLOYMENTS_FILE="$DEP_REL" forge script script/Payments.s.sol:DeployPayments \
   --rpc-url "$L1" --private-key "$K0" --broadcast --slow) >"$WORK/payments.log" 2>&1 ||
     die "payments" "see $WORK/payments.log"
+for factory in Builder Functions; do
+  (cd "$ROOT/contracts" && DEPLOYMENTS_FILE="$DEP_REL" forge script "script/$factory.s.sol:Deploy$factory" \
+    --rpc-url "$L1" --private-key "$K0" --broadcast --slow) >"$WORK/$factory.log" 2>&1 ||
+      die "$factory" "see $WORK/$factory.log"
+done
 export MINI_L1_RPC="$L1" MINI_DEPLOYMENTS="$DEP"
 "$BIN" check >"$WORK/check.json" || die "registry" "preflight failed"
 echo "Local wallet RPC $L1 · gateway $(j gateway) · rollup $RID"
