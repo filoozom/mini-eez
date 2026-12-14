@@ -41,13 +41,19 @@ To [send A or B between browsers](web/README.md#send-test-tokens-between-browser
 the receiving browser’s L2 address and choose **Transfer** in the original browser.
 Each action uses one wallet transaction.
 
+To keep tokens on L2 and spend them with your regular Chiado wallet, choose
+**Transfer → My Chiado wallet**. Review the wallet and its separate MinEEZ proxy
+address. Reconnect that wallet on any device and select **Wallet proxy** to
+send back to a browser account. **Multicall** uses the proxy to top up two
+accounts in [one transaction with eight L2 calls](web/README.md#wallet-proxies-and-multicalls).
+
 [Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
 with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's
 private `rpc` service reads Chiado L1. The website needs no public L2 RPC.
 
 The [website guide](web/README.md) covers the trust model, deployments, local server
 and tests. [Public addresses](contracts/deployments/chiado.json) and
-[all 16 receipts](docs/chiado-receipts.json) are included for verification.
+[all 17 deployment receipts](docs/chiado-receipts.json) are included for verification.
 
 [Open the recorded demo](docs/demo.html) · [Try your own swaps](#try-your-own-swaps) · [Read the review and walkthrough](docs/REVIEW.md) · [Guest measurements](guest/README.md)
 

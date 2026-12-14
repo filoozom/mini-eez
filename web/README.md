@@ -54,9 +54,9 @@ screenshots use disposable accounts on a local test chain.
    **Transfer**, paste the recipient’s MinEEZ L2 address and enter an amount of A or B.
    The maximum per transfer is 1,000,000 tokens with up to 18 decimal places.
 3. Choose **Review transfer**. Compare both full addresses and the exact amount.
-   Reviewing and cancelling here are local. A valid address alone cannot establish
-   who holds its key. An Ethereum wallet address has the same shape and can leave
-   funds inaccessible. Use only the copied L2 address.
+   Review requests no signature. A valid address alone cannot establish who holds
+   its key. For an Ethereum wallet, choose **Chiado wallet** so the form can derive
+   the wallet's spending address on MinEEZ. The two address formats look identical.
 4. Choose **Sign & send**, then approve the Chiado transaction to pay test gas.
    After settlement, choose **Refresh** in the receiving browser. Check **Activity**
    for the sender, recipient and amount.
@@ -67,6 +67,50 @@ Declining that prompt cannot revoke the L2 signature. The deployed gateway’s
 `postSwap` method accepts a single immediate L2 transaction. A direct transfer
 only updates the two L2 balances and the sender’s nonce. It makes no pool or
 vault calls, grants no token allowances and charges no swap fee.
+
+## Wallet proxies and multicalls
+
+You can use an ordinary Chiado wallet. No new wallet software, secret or token
+approval is needed. There are three separate balances on the same ledger.
+
+| Account | How to receive | How to spend |
+| --- | --- | --- |
+| Browser | Copy **Your L2 address** | Sign with this browser's ML-DSA key |
+| Wallet proxy | Choose **My Chiado wallet** or enter a **Chiado wallet** recipient | Connect the same Ethereum wallet and choose **Wallet proxy** |
+| Swap contract | Use **Add test A** on the **L1 contract** tab | Use the original **L1 contract** swap |
+
+**Transfer** from the browser to the wallet uses a plain L2 `Transfer`. The
+destination is `MiniPayments.accountFor(wallet)`. The browser derives that address
+using CREATE2 and checks the router's answer through your wallet. Check both
+addresses in review. You can also paste the resulting proxy address directly as
+a MinEEZ address. New Ethereum addresses cannot be distinguished from MinEEZ
+addresses by their shape. Choose **Chiado wallet** for a new wallet recipient.
+
+To send back, choose **Wallet proxy → My browser account**. The first spend creates
+the proxy on Chiado. The router selects the account using `msg.sender`. The proxy
+calls the EEZ proxy for `LEDGER.transfer(token, recipient, amount)`. The ledger
+debits the caller's L2 balance. Sending to the raw wallet address would credit a
+different balance. These payments never enter the vault or AMM. They leave L2
+supply unchanged, and no ERC-20 appears in your Chiado wallet.
+
+**Multicall** runs [`MiniWallet.topUpPair`](../contracts/src/MiniPayments.sol).
+Fund the wallet proxy with test A, choose two different recipients and set a target
+balance above both current balances. Review shows the exact payments and their
+combined spending cap. Your wallet submits one zero-value transaction to
+`MiniPayments`. It posts the attested batch and consumes all eight entries.
+
+1. The proxy calls `balanceOf` for itself and both recipients.
+2. Solidity subtracts both returned balances from the target and checks the
+   available balance and cap. It calls `transfer` twice for the two differences.
+3. Three more `balanceOf` calls check both target balances and the exact debit.
+   A failed call, stale result or failed check reverts the entire transaction.
+
+The browser computes the expected results ahead of time. EEZ verifies the
+attestation and returns the matching result synchronously for each proxy call.
+The L1 contract uses those results inside its own execution. The ECDSA test
+attester remains a trust assumption. **Activity** checks the transaction hash,
+rollup ID, call hash and queue index of every EEZ `ExecutionConsumed` event,
+including the reads. The browser also checks the replayed root against EEZ.
 
 ## What happens when you click Swap
 
@@ -138,14 +182,16 @@ both types of posts. Long-running high-volume networks would need checkpoints.
 ## Published contracts
 
 The [address manifest](../contracts/deployments/chiado.json) and
-[receipts](../docs/chiado-receipts.json) identify rollup 5. All 16 transactions
-finalized. Their total fee was 0.000007969964789363 test xDAI.
+[receipts](../docs/chiado-receipts.json) identify rollup 5. The 17 deployment
+transactions cost 0.000010169855188488 test xDAI in total.
 
 | Component | Public address or transaction |
 | --- | --- |
 | EEZ registry | [0x3B1d212f8f352c2D9334733aa31cF7546F15C239](https://gnosis-chiado.blockscout.com/address/0x3B1d212f8f352c2D9334733aa31cF7546F15C239) |
 | Rollup manager | [0xeBa1acFBFa476e7976b7782C5DAa38F53452A21e](https://gnosis-chiado.blockscout.com/address/0xeBa1acFBFa476e7976b7782C5DAa38F53452A21e) |
 | Gateway | [0xe4F988e289770407BbE39e303F48C6709F6bEA6e](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e) |
+| Payment router | [0x0C6F939F793fCA9996D7274f1899Fc61A915043d](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d) |
+| Payment router deployment | [Block 24,457,471](https://gnosis-chiado.blockscout.com/tx/0x8e09405d3094a44b87e047af6a32e7389412a6a635bb3cb60c3f018d23c22e44) |
 | Vault | [0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726](https://gnosis-chiado.blockscout.com/address/0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726) |
 | AMM | [0x1B454a17Dc86D942f19F08AADbdC43E43509C586](https://gnosis-chiado.blockscout.com/address/0x1B454a17Dc86D942f19F08AADbdC43E43509C586) |
 | Proof system | [0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2](https://gnosis-chiado.blockscout.com/address/0x77F1A5A97eC2Ca1918c1d47c9cDaD3a8A62854B2) |

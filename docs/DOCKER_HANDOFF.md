@@ -150,7 +150,8 @@ curl -fsS https://mineez.gcd.ovh/api/state
 curl -fsS https://mineez.gcd.ovh/api/attester
 ```
 
-Check `readOnly`, then open [Swap](https://mineez.gcd.ovh/#swap), [Transfer](https://mineez.gcd.ovh/#transfer) and
+Check `readOnly`, then open [Swap](https://mineez.gcd.ovh/#swap), [Transfer](https://mineez.gcd.ovh/#transfer),
+[Multicall](https://mineez.gcd.ovh/#multicall) and
 [Activity](https://mineez.gcd.ovh/#activity). The ML-DSA key lives in local site
 storage. The same wallet on localhost and on the public domain will see different
 L2 accounts. Clearing storage loses access. The L1 contract tab follows the
@@ -161,7 +162,10 @@ Ethereum address across browsers.
 Use the same Compose project, public origin and attester file as the running stack.
 The [signing setup](#enable-signing-only-on-an-authorized-host) defines `mini_signed`.
 From a clean checkout of `main`, review the incoming changes and rebuild the website,
-API and signer together. The transfer operation uses the existing gateway and rollup.
+API and signer together. Rollup 5 now uses both the original gateway and the
+[payment router](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d).
+Older builds miss the router's events and stop with a root mismatch after the
+first spend. Update any native followers to the same code and deployment manifest.
 
 ```bash
 git pull --ff-only
@@ -170,13 +174,16 @@ mini_signed up --build --wait
 mini_signed ps
 curl -fsS https://mineez.gcd.ovh/api/attester
 curl -fsS https://mineez.gcd.ovh/transfer.mjs | grep setupTransfer
+curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0x0C6F939F793fCA9996D7274f1899Fc61A915043d
 ```
 
 For a keyless installation use `mini_compose` instead and skip the attester check.
 Reload the dApp without clearing site storage. Connect the same wallet, compare the
 full **L2 account** address and choose **Check key**. A keyless host supports these
 checks. [Sending tokens](../web/README.md#send-test-tokens-between-browsers) requires
-the signing overlay. No new contracts, public L2 RPC or key migration are needed.
+the signing overlay. The contracts are already deployed. Keep the existing signer,
+rollup, browser storage and same-origin API. No public L2 RPC is required.
+See [wallet proxies and multicalls](../web/README.md#wallet-proxies-and-multicalls).
 
 ## Before exposing the site
 
