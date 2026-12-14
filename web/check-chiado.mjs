@@ -18,7 +18,7 @@ const rpc = calls => {
 const manifest = JSON.parse(load('../contracts/deployments/chiado.json'))
 for (const [k,v] of Object.entries(d)) assert.equal(manifest[k],v,k)
 const receipts = JSON.parse(load('../docs/chiado-receipts.json'))
-assert.equal(receipts.length,19)
+assert.equal(receipts.length,20)
 assert.equal(new Set(receipts.map(r=>r.transactionHash)).size,receipts.length)
 const [chain,finalized] = await rpc([['eth_chainId',[]],['eth_getBlockByNumber',['finalized',false]]])
 assert.equal(Number(chain),10200)
@@ -38,13 +38,14 @@ for (let i=0; i<receipts.length; i+=4) {
       assert.equal(r.to.toLowerCase(),d.eez.toLowerCase())
     }
     if (i+j===15) assert.equal(r.contractAddress.toLowerCase(),d.gateway.toLowerCase())
+    if (i+j===19) assert.equal(Number(r.blockNumber),d.accountsBlock)
     if (i+j>=16) assert.equal(r.to.toLowerCase(),'0x4e59b44847b379578588920ca78fbf26c0b4956c')
     fees += BigInt(r.gasUsed)*BigInt(r.effectiveGasPrice)
   }
 }
 console.log('PASS ',receipts.length,'receipts finalized at or before block',Number(finalized.number),'·',fees.toString(),'wei in test gas')
 for (const addresses of [['eez','rollupManager','proofSystem','vault','amm','gateway','tokenA','tokenB'],
-                          ['payments','builder','functions']]) {
+                          ['payments','builder','functions','accounts']]) {
   const codes = await rpc(addresses.map(key=>['eth_getCode',[d[key],finalized.number]]))
   for (const [i,code] of codes.entries()){
     const key=addresses[i]
@@ -53,10 +54,11 @@ for (const addresses of [['eez','rollupManager','proofSystem','vault','amm','gat
       assert.equal(createHash('sha256').update(Buffer.from(code.slice(2),'hex')).digest('hex'),d[key+'CodeSha256'])
   }
 }
-const [accountHash,functionHash] = await rpc([[d.payments,'0x5b3fb82f'],[d.functions,'0xfcd985d7']]
+const [accountHash,functionHash,persistentHash] = await rpc([[d.payments,'0x5b3fb82f'],[d.functions,'0xfcd985d7'],[d.accounts,'0x4d0c13c8']]
   .map(([to,data])=>['eth_call',[{to,data},finalized.number]]))
 assert.equal(accountHash,d.accountInitCodeHash)
 assert.equal(functionHash,d.functionAccountInitCodeHash)
+assert.equal(persistentHash,d.persistentAccountInitCodeHash)
 const wallet = '0x'+randomBytes(20).toString('hex')
 const current = await snapshot(rpc,d,wallet)
 const run = wasm('dist/mini.wasm')
@@ -64,6 +66,7 @@ const seed = '0x'+randomBytes(32).toString('hex')
 const state = run({action:'live',deployment:d,snapshot:current,seed})
 assert.equal(state.root,current.root)
 assert.equal(state.proxy.address.toLowerCase(),current.proxy.toLowerCase())
+assert.equal(state.account.address.toLowerCase(),current.account.toLowerCase())
 assert(state.inventory.every(row=>row.covered))
 console.log('PASS  Gateway history and vault balances match EEZ rollup',state.rollupId,'at block',state.l1Block,'·',state.batches.length,'batches')
 

@@ -11,7 +11,7 @@ Start with [the rollup guide](../docs/ROLLUP.md). The [STF walkthrough](https://
 
 1. Open [Builder](https://mineez.gcd.ovh/#builder) and choose [Send to an ML-DSA account](../docs/examples/send.md).
 2. Open **Guide** for a step-by-step explanation. **See this example in Explorer** opens the actual run on Chiado.
-3. Compare it with [Keep it in my wallet proxy](../docs/examples/proxy.md). Both functions deposit 1 A and read the amount back. One line selects the receiving L2 account.
+3. Compare it with [Keep A on L2](../docs/examples/proxy.md). Both functions deposit 1 A. This one keeps the balance available for [Spend existing A](../docs/examples/spend.md) or [Withdraw existing A](../docs/examples/redeem.md).
 4. Try [Split](../docs/examples/split.md), [Withdraw](../docs/examples/withdraw.md) or [Check available funds](../docs/examples/check.md). The editor owns the signature and the outer braces. Paste a complete example or edit only the body.
 5. On a signing-enabled host, choose **Connect & review** to see expected calls and actual addresses. Choose **Deploy & run on Chiado** to request a wallet transaction.
 6. To spend your browser balance, choose **MinEEZ · L2**. Review a transfer, withdrawal or five-call exchange. **Sign L2 & post on Chiado** sends the ML-DSA authorization to the attester, then asks your wallet to pay gas.
@@ -31,10 +31,10 @@ npm --prefix web/editor run check
 
 ## Who signs?
 
-- The wallet pays test gas on Chiado. The factory deploys one function and one single-use account, posts one batch, then runs the function. Every call must match the prepared result. A failure rolls back the transaction.
+- The wallet pays test gas on Chiado. The factory creates an account on first use and reuses it across browsers and runs. It deploys one new function, posts one batch, then runs the function. Every call must match the prepared result. A failure rolls back the transaction.
 - The MinEEZ attester checks the witness and signs the batch digest with ECDSA. The browser verifies the attestation. This testnet deployment trusts the signer. It has no production validity proof.
 - A browser account uses ML-DSA-44. Receiving funds takes no signature from that key. The key can authorize a future native L2 transfer without the holder sending an L1 transaction. A publisher still includes that signature in a batch on Chiado. The [example transfer](https://mineez.gcd.ovh/#explorer/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) moved 2 A between L2 accounts.
-- A wallet proxy is controlled by the original Chiado wallet through the payment router. Spending its balance requires a new cross-chain call on L1. [See the proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748). Only a withdrawal releases the ERC-20 from the vault.
+- The Chiado wallet controls its reusable L2 account. Older proxy balances can be moved through the original payment router. Spending its balance requires a new cross-chain call on L1. [See the proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748). Only a withdrawal releases the ERC-20 from the vault.
 
 The random ML-DSA seed stays in local site storage, scoped to this vault and connected wallet. Another browser profile or website origin has a different account. Clearing site data can permanently lock you out. The same wallet keeps its proxy across browsers. The gateway, payment router and earlier plan factory remain supported for replay and integration tests.
 
@@ -49,6 +49,7 @@ The random ML-DSA seed stays in local site storage, scoped to this vault and con
 | `#explorer/l2` | Native signed L2 transactions and calls consumed from L1 |
 | `#explorer/address/<address>` | History involving an L1 or L2 address |
 | `#explorer/<L1 hash>` | Timeline, L1 receipt, L2 balance changes, roots, source and raw logs |
+| `#explorer/<L1 hash>@<log index>` | A particular batch when the same transaction includes more than one post |
 | `#explorer/<L1 hash>/<entry number>` | The same receipt with the selected L2 entry open, starting at 1 |
 
 A **batch number** counts posts in the supported history. It is separate from the Chiado block number. A **call hash** identifies a prepared request within a batch. Only a native transaction has its own ML-DSA signature, sender, nonce and L2 transaction hash. A balance read advances the entry sequence without changing the root. A deposit followed by a full withdrawal can leave a zero-balance leaf in the trie and change the root.
@@ -112,8 +113,8 @@ cost 0.000003424814973537 test xDAI in total, separate from contract deployment.
 ## Published contracts
 
 The [address manifest](../contracts/deployments/chiado.json) and
-[receipts](../docs/chiado-receipts.json) identify rollup 5. The 19 deployment
-transactions cost 0.000014935234545910 test xDAI in total.
+[receipts](../docs/chiado-receipts.json) identify rollup 5. The 20 deployment
+transactions cost 0.000017361276528085 test xDAI in total.
 
 | Component | Public address or transaction |
 | --- | --- |
@@ -122,7 +123,9 @@ transactions cost 0.000014935234545910 test xDAI in total.
 | Gateway | [0xe4F988e289770407BbE39e303F48C6709F6bEA6e](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e) |
 | Payment router | [0x0C6F939F793fCA9996D7274f1899Fc61A915043d](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d) |
 | Payment router deployment | [Block 24,457,471](https://gnosis-chiado.blockscout.com/tx/0x8e09405d3094a44b87e047af6a32e7389412a6a635bb3cb60c3f018d23c22e44) |
-| Solidity factory | [0xe3b259f44f2607997c51AA082114BC2bA27aB272](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272) |
+| Reusable account factory | [0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0) |
+| Account factory deployment | [Block 24,468,012](https://gnosis-chiado.blockscout.com/tx/0x7f4d21ed1be45f7e51771c66941bf640a068afd6240c2973ce24703305c63d36) |
+| Single-use Solidity factory | [0xe3b259f44f2607997c51AA082114BC2bA27aB272](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272) |
 | Solidity factory deployment | [Chiado transaction](https://gnosis-chiado.blockscout.com/tx/0x0f26cf9146630616991b9a38e7a299f14ee5f406cc3421e4ea9bd0f2d62899e8) |
 | Legacy plan factory | [0xE1aBC70cA8b87eB37c1bd82858b7351DCd2B13A3](https://repo.sourcify.dev/10200/0xE1aBC70cA8b87eB37c1bd82858b7351DCd2B13A3) |
 | Vault | [0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726](https://gnosis-chiado.blockscout.com/address/0xf30D7F857B7dF6742122CfB3d9D4B2AC20B1b726) |
@@ -142,7 +145,7 @@ node web/dev.mjs                 # http://127.0.0.1:4188
 node web/test-browser.mjs        # exercise the distributed WASM with no sockets
 node web/test-rpc.mjs            # check read retries without a network
 node web/test-solidity.mjs       # compile the examples and check EVM discovery, witnesses and calldata
-node web/check-examples.mjs --sourcify  # all five functions and both spending paths
+node web/check-examples.mjs --sourcify  # five historical functions and both spending paths
 node web/check-function.mjs --sourcify  # recompile the live example and verify both return values
 node web/check-chiado.mjs        # read-only verification against the public RPC
 node web/check-payments.mjs      # verify the four finalized payments demo receipts
@@ -170,7 +173,7 @@ Anvil chain at port 18845 and a server at port 4189. In a separate terminal run
 `python3 tools/test_site.py --anvil` with Playwright and Chromium installed.
 The test injects a wallet restricted to this Anvil instance. It uses two isolated
 browser profiles with the same Ethereum account to check key persistence, the shared proxy,
-all five examples, both branches of the funds check and receipt recovery after a reload.
+all seven Solidity examples and the five L2 functions, both branches of the funds check and receipt recovery after a reload.
 Use `python3 tools/test_site.py --read-only` to test keyless Compose on port 8080.
 Use `--signed-preview --port 8080` on a signing-enabled host for a GET-only check. `CHROMIUM_BIN` can
 select a local Chromium executable. Never import public Anvil keys into a funded wallet.

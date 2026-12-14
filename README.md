@@ -7,25 +7,27 @@ MinEEZ is a token rollup on Gnosis Chiado. A vault on Chiado (L1) holds test ERC
 
 [Open Builder](https://mineez.gcd.ovh/#builder) · [Follow a real transaction](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) · [Architecture](https://mineez.gcd.ovh/#architecture) · [Docker setup](docs/DOCKER_HANDOFF.md)
 
-[![MinEEZ Builder with a locked Solidity signature and five examples](docs/builder.png)](docs/BUILDER.md)
+[![MinEEZ Builder with a locked Solidity signature and seven examples](docs/builder.png)](docs/BUILDER.md)
 
 ## Choose an example
 
 **Start on Chiado** to write Solidity. **Start on MinEEZ** to [use the browser key](docs/NATIVE.md) to transfer, withdraw, or call the exchange on Chiado and deposit its result in a single signed L2 transaction.
 
-Each [walkthrough](docs/BUILDER.md) includes the code, a real Chiado receipt, how to read it and what to try next. You can inspect every run without a wallet.
+Each [walkthrough](docs/BUILDER.md) includes the code, what to look for in Explorer and what to try next. You can read every guide without a wallet.
 
 | Solidity example | What you get | Who can spend next? |
 | --- | --- | --- |
 | [Send to an ML-DSA account](docs/examples/send.md) | 1 A on L2 | The recipient’s ML-DSA key can sign a transfer on L2. |
-| [Keep it in my wallet proxy](docs/examples/proxy.md) | 1 A on L2 | Your Chiado wallet must start a cross-chain call for every spend. |
+| [Keep A on L2](docs/examples/proxy.md) | 1 A on L2 | Your Chiado wallet must start a cross-chain call for every spend. |
+| [Spend existing A](docs/examples/spend.md) | 0.5 A moves from your L2 wallet balance to the browser | The browser key controls that share. |
+| [Withdraw existing A](docs/examples/redeem.md) | 0.5 A moves out of the vault to your wallet | Your Chiado wallet can spend the ERC-20 directly. |
 | [Split between both accounts](docs/examples/split.md) | 1 A in each L2 account | Each half keeps its own spending rule. |
-| [Withdraw to Chiado](docs/examples/withdraw.md) | 1 B in your L1 wallet | Your Ethereum wallet controls an ERC-20 on Chiado. |
+| [Deposit and withdraw B](docs/examples/withdraw.md) | 1 B in your L1 wallet | Your Ethereum wallet controls an ERC-20 on Chiado. |
 | [Check available funds](docs/examples/check.md) | One or two balance reads | No money moves. The batch count advances. |
 
-**The first two examples differ by one recipient.** Both lock the token in the same Chiado vault. A native transfer from an ML-DSA account needs no L1 call by its owner. A publisher still pays to settle that batch on Chiado. [Compare both spending paths](docs/BUILDER.md#who-controls-the-balance).
+**The first two examples differ in who can spend next.** Both lock the token in the same Chiado vault. A native transfer from an ML-DSA account needs no L1 call by its owner. A publisher still pays to settle that batch on Chiado. [Compare both spending paths](docs/BUILDER.md#who-controls-the-balance).
 
-Builder can spend only the faucet tokens it mints in the current run. Existing balances stay untouched. **Test tokens only.** Chiado rollup 5 uses a trusted ECDSA test attester. See the [limitations](#limits-and-untested-paths).
+Each wallet has one [reusable L2 account](docs/BUILDER.md#why-reuse-an-account). A fresh function can spend what an earlier one left there. You can optionally move funds from your original payment proxy in a separate wallet transaction. **Test tokens only.** Chiado rollup 5 uses a trusted ECDSA test attester. See the [limitations](#limits-and-untested-paths).
 
 ## Run the website with Docker
 
@@ -44,7 +46,7 @@ Your connected wallet pays test gas. Builder shows both L2 addresses and balance
 
 [Updating a running server](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation) takes a rebuild of the existing Compose stack. Preserve the origin, attester and browser data. The Rust state machine runs in WebAssembly in the browser. The private `rpc` service reads Chiado. The website needs no public L2 RPC.
 
-The [website guide](web/README.md) covers deployments, receipt verification, local development and tests. The [specification](SPEC.md) describes the non-EVM L2, Merkle trie, partial witnesses and binding of a batch to its poster. See the [public addresses](contracts/deployments/chiado.json), [19 deployment receipts](docs/chiado-receipts.json) and [example receipts](docs/chiado-examples.json).
+The [website guide](web/README.md) covers deployments, receipt verification, local development and tests. The [specification](SPEC.md) describes the non-EVM L2, Merkle trie, partial witnesses and binding of a batch to its poster. See the [public addresses](contracts/deployments/chiado.json), [20 deployment receipts](docs/chiado-receipts.json) and [example receipts](docs/chiado-examples.json).
 
 ## Explore the protocol offline
 
@@ -401,7 +403,7 @@ Users send L2 txs with `mini-node send` and L1→L2 txs with `cast send --rpc-ur
 - **The signer binds the caller of EEZ.** The native sequencer binds its poster EOA.
   The Solidity builder binds the factory that posts the batch. A different EEZ caller
   cannot reuse that signature. The outer wallet pays gas. The factory checks the batch
-  and final root. The temporary account enforces the agreed calls. An immediate L2 swap
+  and final root. The reusable account enforces the agreed calls in order. An immediate L2 swap
   still requires the L2 user's signature. The browser replays events from configured gateways, payment routers and factories.
   Operating a second direct poster on this rollup can make browser replay stop if the
   derived root diverges. A future permissionless prover needs a separate freshness rule.

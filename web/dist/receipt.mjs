@@ -46,7 +46,10 @@ function checkPlan(b,events,logs){
     check(event?.kind==='entry')
     if(step.op===2) {
       const {call}=b.entries[event.entry].steps[0]
-      const reads=logs.filter(l=>l.address===account && l.topics[0]===(b.functionAccount?balanceRead:legacyRead)
+      // The next program in a smart wallet receipt can use this same
+      // account, step number and balance again. Match only this run.
+      const reads=logs.filter(l=>l.index>(b.previousGatewayLog??-1) && l.index<b.programLog &&
+        l.address===account && l.topics[0]===(b.functionAccount?balanceRead:legacyRead)
         && l.topics[1]===topic(i))
       const [read]=reads
       check(reads.length===1 && read.index>event.index && read.index<(relevant[cursor]?.index ?? b.programLog)

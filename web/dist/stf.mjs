@@ -18,7 +18,7 @@ const examples={
   send:{
     title:'A deposit created an L2 balance',
     rule:'The vault locked the tokens on Chiado. Solidity read the new balance and sent it all to the ML-DSA account.',
-    result:'The temporary account started and ended empty. Only the deposit increased supply.'
+    result:'This earlier run used a single-use account. It started and ended empty. Only the deposit increased supply.'
   },
   check:{
     title:'Solidity checked two balances',

@@ -2,7 +2,7 @@ import {$,format,numbered,node,short,show,copyButton} from './ui.mjs'
 import {transferOf} from './transfer.mjs'
 import {verifiedFunction} from './verification.mjs'
 import {fetchReceipt,methods} from './receipt.mjs'
-import {guides,receipts,spending} from './guides.mjs'
+import {guides,receipts,spending,demos} from './guides.mjs'
 import {transitionCase} from './stf.mjs'
 import deployment from './deployment.mjs'
 
@@ -16,8 +16,8 @@ const sig=step=>step?.call?.method?.split('(')[0] || step?.op
 const amount=(n,symbol)=>format(n,18)+' '+symbol
 const token=(state,t)=>state.inventory.find(row=>same(t,row.token))?.symbol || short(t)
 const runAccount=b=>b.functionAccount || b.program
-const targetName=b=>['functions','payments','builder','gateway'].find(key=>same(b.poster,deployment[key]))
-const gatewayName=b=>({functions:'Function factory',payments:'Payment router',builder:'Program factory',gateway:'Gateway'}[targetName(b)] || 'MinEEZ')
+const targetName=b=>['accounts','functions','payments','builder','gateway'].find(key=>same(b.poster,deployment[key]))
+const gatewayName=b=>({accounts:'Account factory',functions:'Function factory',payments:'Payment router',builder:'Program factory',gateway:'Gateway'}[targetName(b)] || 'MinEEZ')
 const link=(text,href,cls='text')=>{
   const a=node('a',cls,text)
   a.href=href
@@ -39,18 +39,21 @@ function save(data,name){
 // Recipient addresses carry no key type. Only identify a key when the
 // connected browser or a signature in the verified history establishes it.
 function accounts(state){
-  const keys=new Set(),proxies=new Set()
+  const keys=new Set(),proxies=new Set(),accounts=new Set()
   if(state.user) keys.add(state.user.address.toLowerCase())
   if(state.proxy) proxies.add(state.proxy.address.toLowerCase())
   for(const b of state.batches){
+    if(b.builderAccount) accounts.add(b.builderAccount.toLowerCase())
     if(b.walletProxy) proxies.add(b.walletProxy.toLowerCase())
     for(const e of b.entries) if(e.sender) keys.add(e.sender.toLowerCase())
   }
   return (addr,b)=>{
     if(!addr) return ''
+    if(same(addr,state.account?.address)) return 'Your wallet proxy'
+    if(accounts.has(addr.toLowerCase())) return 'Wallet proxy'
     if(same(addr,runAccount(b))) return 'Run account'
     if(same(addr,state.user?.address)) return 'Your ML-DSA account'
-    if(same(addr,state.proxy?.address)) return 'Your wallet proxy'
+    if(same(addr,state.proxy?.address)) return 'Your older wallet proxy'
     if(keys.has(addr.toLowerCase())) return 'ML-DSA account'
     if(proxies.has(addr.toLowerCase())) return 'Wallet proxy'
     if(same(addr,b.wallet)) return 'Chiado wallet'
@@ -63,10 +66,12 @@ function accounts(state){
 
 function title(b,state,who){
   if(b.program) {
+    const example=Object.keys(guides).find(key=>demos[key]===b.post)
+    if(example) return guides[example].title
     const sends=b.plan.filter(s=>s.op===3)
     const shape=b.plan.map(s=>s.op).join('')
     if(b.plan.every(s=>s.op===2)) return 'Check '+(b.entries.length>1?'balances':'a balance')
-    if(shape==='0123' || shape==='013'){
+    if(shape==='0123' || shape==='013' || shape==='20123' || shape==='23'){
       const [s]=sends
       const dest=who(s.account,b)
       const to=dest.includes('ML-DSA')?'an ML-DSA account':dest.includes('proxy')?'a wallet proxy':short(s.account)
@@ -74,10 +79,12 @@ function title(b,state,who){
     }
     if(shape==='012332' && sends[0].token===sends[1].token && !same(sends[0].account,sends[1].account))
       return 'Split '+amount(BigInt(sends[0].amount)+BigInt(sends[1].amount),sends[0].token)+' between two accounts'
-    if(shape==='01242' || shape==='014') {
+    if(shape==='01242' || shape==='014' || shape==='201242' || shape==='24') {
       const w=b.plan.find(s=>s.op===4)
       return 'Withdraw '+amount(w.amount,w.token)+' to Chiado'
     }
+    if(b.persistent && shape==='2012') return 'Deposit to the wallet on L2'
+    if(b.persistent && shape==='201232') return 'Deposit and send part of the balance'
     return b.functionAccount?'Solidity function':'L1 program'
   }
   const transfer=transferOf(b,state)
@@ -309,7 +316,7 @@ function balancePanel(b,state,who,example){
     line.append(label,change)
     rows.append(line)
   }
-  const score=a=>Number(same(a.address,runAccount(b)))*2+Number(a.before===a.settled)
+  const score=a=>Number(!b.persistent && same(a.address,runAccount(b)))*2+Number(a.before===a.settled)
   for(const item of [...b.balances].sort((a,b)=>score(a)-score(b))) {
     row(who(item.address,b),item.address,item,token(state,item.token))
   }
@@ -322,23 +329,28 @@ function balancePanel(b,state,who,example){
     b.plan?.every(s=>s.op===2)?'Reading a balance uses a batch entry. It leaves balances and supply unchanged.':
     b.plan?.some(s=>s.op===4) && !b.supply.some(t=>t.before!==t.settled)?
     'Supply ended where it started. The ledger can still record a new zero balance.':
+    b.persistent?'This function used the same L2 account as other runs from this Chiado wallet. Its remaining balance is available next time.':
     b.plan?.some(s=>s.op===1) && b.balances.some(r=>same(r.address,runAccount(b)) && r.before==='0' && r.settled==='0')?
     'The run account held the deposit briefly. It sent everything on before the transaction finished.':null
   if(why) panel.append(node('p','panel-note',why))
   const transition=transitionCase(b.post)
   if(transition) panel.append(link('Explain this state transition →','#stf/'+transition))
-  if(b.plan?.some(s=>s.op===3)){
+  if(b.plan?.some(s=>s.op===3) || b.persistent && b.plan.some(s=>s.op===1)){
     const recipients=b.plan.filter(s=>s.op===3).map(s=>who(s.account,b))
     const local=recipients.some(s=>s.includes('ML-DSA'))
-    const proxy=recipients.some(s=>s.includes('proxy'))
+    const proxy=recipients.some(s=>s.includes('proxy')) || b.persistent &&
+      b.balances.some(r=>same(r.address,b.functionAccount) && BigInt(r.settled)>BigInt(r.before))
     if(local || proxy){
       const note=node('div','control-note')
       note.append(node('strong','','Who can spend next?'))
       if(local) note.append(node('p','','The ML-DSA key can sign another transfer on L2. A publisher still posts the batch to Chiado.'))
       if(proxy) note.append(node('p','','A wallet proxy needs a new cross-chain call from its Chiado wallet for every spend.'))
+      if(b.post===receipts.send) note.append(link('Inspect an ML-DSA transfer →','#explorer/'+receipts.native))
+      if(b.post===receipts.proxy) note.append(link('Inspect a wallet proxy payment →','#explorer/'+receipts.pay))
       for(const path of guides[example]?.follow || []){
+        if(!demos[path]) continue
         const more=node('p')
-        more.append(link(spending[path].label+' →','#explorer/'+receipts[path]))
+        more.append(link(spending[path].label+' →','#explorer/'+demos[path]))
         note.append(more)
       }
       panel.append(note)
@@ -374,7 +386,8 @@ function l1Panel(b,state,receipt){
   if(b.program) {
     panel.append(node('h3','','Deployed on L1'))
     row(b.functionAccount?'Function':'Program',id('contract address',b.program))
-    if(b.functionAccount) row('Run account',id('run account',b.functionAccount))
+    if(b.functionAccount) row(b.persistent?'Wallet on L2':'Run account',id('account',b.functionAccount))
+    if(b.persistent) panel.append(link('Account history →','#explorer/address/'+b.functionAccount))
     if(!state.localTest) panel.append(link('Contract on Sourcify ↗','https://repo.sourcify.dev/10200/'+b.program))
   }
   return panel
@@ -417,7 +430,7 @@ function eventText(event,b,state,who){
     return ['L2',...entryText(entry,b,state,who)]
   }
   const {from,to}=event
-  const name=addr=>same(addr,runAccount(b))?'the run account':same(addr,b.wallet)?'the Chiado wallet':
+  const name=addr=>same(addr,runAccount(b))?(b.persistent?'the wallet account':'the run account'):same(addr,b.wallet)?'the Chiado wallet':
     same(addr,b.vault)?'the vault':same(addr,b.poster)?'the gateway':short(addr)
   const n=amount(event.amount,event.token)
   if(event.kind==='approval') return ['L1','Approved '+n,
@@ -516,13 +529,15 @@ function detailPage(state,who,index,focus,run){
   const head=node('div','detail-title')
   const eyebrow=node('div','eyebrow','Batch '+(index+1))
   eyebrow.append(badge('Settled','good'))
-  const example=Object.keys(guides).find(key=>receipts[key]===b.post)
+  const example=Object.keys(guides).find(key=>demos[key]===b.post)
   if(example) eyebrow.append(link('Read guide →','#guide/'+example))
   const lead=node('p','lead')
   const network=state.localTest?'local L1':'Chiado'
   const n=b.entries.length
   const prefix='One '+network+' transaction '
-  if(b.functionAccount){
+  if(b.persistent){
+    lead.textContent=prefix+'deployed a new function, posted one batch to EEZ and ran '+count(n,'L2 call')+' from the wallet’s reusable account.'
+  }else if(b.functionAccount){
     lead.textContent=prefix+'deployed a function and its run account, posted one batch to EEZ and ran '+count(n,'L2 call')+'.'
   }else if(b.entries.every(e=>e.kind==='immediate')){
     lead.textContent=prefix+'published one batch with '+count(n,'ML-DSA-signed L2 transaction')+'.'

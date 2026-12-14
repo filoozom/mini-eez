@@ -96,6 +96,7 @@ pub fn deployment(rpc: &Rpc, d: &Deployment) -> Result<Value> {
     for (name, init, getter) in [
         ("builder", "programInitCodeHash", "programInitCodeHash()"),
         ("functions", "functionAccountInitCodeHash", "functionAccountInitCodeHash()"),
+        ("accounts", "persistentAccountInitCodeHash", "persistentAccountInitCodeHash()"),
     ] {
         if let Some(field) = d.json.get(name) {
             let factory = as_addr(field)?;

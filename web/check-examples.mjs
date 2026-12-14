@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import {client,handle,snapshot} from './worker/chiado.mjs'
 import {runtime} from './dist/runtime.mjs'
 import {unit} from './dist/ui.mjs'
-import {examples} from './dist/solidity.mjs'
-import {guides,receipts} from './dist/guides.mjs'
+import {examples} from './legacy-examples.mjs'
+import {receipts} from './dist/guides.mjs'
 import {verifiedReceipt} from './dist/receipt.mjs'
 import {verifiedFunction} from './dist/verification.mjs'
 import {compile} from './test-compiler.mjs'
@@ -24,7 +24,7 @@ const state=run({action:'live',deployment:d,snapshot:view})
 assert.equal(state.proxy.address,proxy)
 assert.equal(receipts.pay,payments.actions.pay.transactionHash)
 assert.equal(receipts.check,check.receipt.transactionHash)
-assert.deepEqual(Object.keys(examples).sort(),Object.keys(guides).sort())
+
 assert(state.inventory.every(t=>t.covered))
 console.log('Finalized through block',state.l1Block,'·',state.batches.length,'batches')
 

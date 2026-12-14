@@ -437,7 +437,7 @@ devnet registry. Details are in `contracts/README.md`.
   `execute_batch(callData)`, replay failure, a root different from `EEZ.rollups(rid).root`,
   unmatched consumptions or an unsupported posting path.
   Supported posts come from direct calls to EEZ and the configured `MiniGateway`,
-  `MiniPayments`, `MiniFunctions` and historical `MiniBuilder` contracts. The caller bound in the public inputs is the direct sender
+  `MiniPayments`, `MiniAccounts`, `MiniFunctions` and historical `MiniBuilder` contracts. The caller bound in the public inputs is the direct sender
   or the particular contract that made the post. Transient RPC errors are retried.
 - **Verified by the e2e.** The `ExecutionConsumed.entryQueueIndex` = position-among-this-batch's-deferred-entries
   rule from "L1 behaviour (codec)" was confirmed against the live registry code on the fork: 4
@@ -462,7 +462,8 @@ earlier intents for existing clients, tooling and the on-chain history.
 | Release | The browser key burns L2 units and receives ERC-20s through its own EEZ proxy on L1 | 1 immediate, 1 L1 call |
 | Withdraw | The browser key burns L2 units and sends ERC-20s to the connected L1 wallet | 1 immediate, 1 L1 call |
 | Return | The same key approves the vault and returns ERC-20s from that proxy to L2 | 1 immediate, 2 L1 calls |
-| Solidity | The factory deploys code and an account, then the code consumes the account's agreed calls | 1–8 deferred |
+| Persistent | The factory deploys a new function for the wallet’s reusable account, then executes its ordered calls | 1–8 deferred |
+| Solidity (legacy) | One new account and function for each run, with a per-run budget | 1–8 deferred |
 
 The native review shows the nonce, ordered operations and signing digest before
 signing. The client reconstructs the body and checks the digest again when building.
@@ -478,7 +479,7 @@ The browser independently checks the returned digest and recovers the signer. It
 the wallet to simulate the complete gateway transaction before requesting a gas payment.
 
 `MiniGateway` handles deposits, immediate transfers, moves between layers and both swap paths.
-`MiniPayments` handles pay and top-up. `MiniFunctions` handles compiled Solidity.
+`MiniPayments` handles pay and top-up. `MiniAccounts` handles compiled Solidity and `MiniFunctions` remains available for single-use accounts.
 The posters check the envelope, post with `bindMsgSenderInPublicInput = true`
 and execute all required consumers in the same wallet transaction. The per-wallet L1
 swap demo uses CREATE2 and is deployed on its first swap. Each poster checks the final
@@ -520,7 +521,31 @@ replayed state using revm and the L2 batch builder to discover the actual calls.
 Solidity branches can depend on L2 return values. Discovery has a local gas bound.
 The wallet also runs the complete factory call through `eth_call` before approval.
 
-`MiniFunctions` derives a new `MiniFunctionAccount` via CREATE2. Its salt is
+The current `MiniAccounts` factory uses `accountFor(msg.sender)`. The CREATE2 salt
+is the calling wallet left-padded to 32 bytes and the init code is fixed. The
+resulting `MiniAccount` address is also its L2 ledger identity. A native transfer
+can credit it before its first deployment. Only that wallet can select it in the
+factory. No additional key, state migration or change to the STF is needed.
+
+For each run, the selected account creates a function with CREATE2 using the
+fresh 32-byte run nonce as salt. The creation code hash determines the rest
+of the address. The factory posts the attested batch and calls the account
+with the deployed program and exact typed steps. The account hashes each
+step into transient storage and checks the caller, position, method, token,
+recipient and amount before every helper action. The program has no authority
+during construction or after returning. No delegate call is used. Missing,
+extra or different required steps cause a revert. All minted L1 tokens must
+be deposited in the same run. L2 balances may remain for another function
+or be spent without a new deposit, subject to the actual ledger checks.
+A withdrawal always pays the calling wallet.
+
+The wallet signs the full factory transaction, including creation code and
+steps. The attestation binds the rollup inputs, results and factory. For a stable
+account, two different Solidity programs can make the same L2 calls. Their
+execution witnesses alone cannot distinguish the source code. The receipt,
+creation and runtime hashes, deployed code and source checks serve that purpose.
+
+The historical `MiniFunctions` factory derives a new `MiniFunctionAccount` via CREATE2. Its salt is
 `keccak256(abi.encode(wallet, nonce, keccak256(creation)))`. The account creates
 the program with nonce 1. Its public address is the caller of the L2 ledger and
 the value of `msg.sender` in the program. The factory posts the attested batch,
@@ -542,6 +567,13 @@ reviewed hashes and reads the actual runtime from the wallet RPC. Sourcify sourc
 verification happens after settlement. Old `MiniBuilder` events remain replayable.
 
 ### Wallet proxy payments
+
+Older balances remain in the original wallet proxy. Its immutable router
+cannot delegate to a Solidity function. The optional move is a single
+`MiniPayments.pay` from the old proxy to the same owner's `MiniAccount`,
+one token per transaction. The new wallet destination resolves to
+`MiniAccounts.accountFor(wallet)`. Both remain ordinary L2 addresses. A
+payment preserves supply and requires no withdrawal or redeposit.
 
 The wallet controls the L2 address `MiniPayments.accountFor(wallet)`. Its CREATE2
 deployer is `MiniPayments`, its salt is the wallet left-padded to 32 bytes and its

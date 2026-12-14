@@ -43,11 +43,21 @@ class Factory:
     def code_hash(self):
         return self.name + "CodeSha256"
 
+    @property
+    def source_file(self):
+        return "persistent-account.json" if self.name=="accounts" else "function-account.json"
+
 
 def prepare(d, target):
-    factory, account = ("MiniFunctions","MiniFunctionAccount") if target.name=="functions" else ("MiniBuilder","MiniProgram")
+    factory, account = {
+        "builder": ("MiniBuilder","MiniProgram"),
+        "functions": ("MiniFunctions","MiniFunctionAccount"),
+        "accounts": ("MiniAccounts","MiniAccount"),
+    }[target.name]
     local = ["MiniBuilder","MiniProgram","interfaces/IMiniModules"]
-    if target.name=="functions":
+    if target.name=="accounts":
+        local.append("MiniFunctionAccount")
+    if target.name!="builder":
         local.extend([factory,account])
     sources = {"src/"+name+".sol": "src/"+name+".sol" for name in local}
     sources["eez/interfaces/IEEZ.sol"] = "../../eez-core-protocol/src/interfaces/IEEZ.sol"
@@ -66,13 +76,16 @@ def prepare(d, target):
     metadata={"stdJsonInput":standard,"compilerVersion":version,"contractIdentifier":"src/"+factory+".sol:"+factory}
     (target.work/"compiler.json").write_text(json.dumps(metadata))
     (target.work/"methods.json").write_text(json.dumps(builder["methodIdentifiers"]))
-    if target.name=="functions":
+    if target.name!="builder":
         dependencies=["src/MiniProgram.sol","src/MiniFunctionAccount.sol","src/interfaces/IMiniModules.sol"]
+        path="src/"+account+".sol"
+        if path not in dependencies:
+            dependencies.append(path)
         subset={**standard,"sources":{k:standard["sources"][k] for k in dependencies}}
         verify=json.loads(subprocess.check_output([compiler,"--standard-json"],input=json.dumps(subset).encode()))
-        require(program==verify["contracts"]["src/MiniFunctionAccount.sol"][account]["evm"],"Account source mismatch")
-        artifact={**metadata,"stdJsonInput":subset,"contractIdentifier":"src/MiniFunctionAccount.sol:"+account}
-        (target.work/"function-account.json").write_text(json.dumps(artifact,indent=2)+"\n")
+        require(program==verify["contracts"][path][account]["evm"],"Account source mismatch")
+        artifact={**metadata,"stdJsonInput":subset,"contractIdentifier":path+":"+account}
+        (target.work/target.source_file).write_text(json.dumps(artifact,indent=2)+"\n")
     init="0x"+builder["bytecode"]["object"]+d["gateway"][2:].lower().zfill(64)
     salt=keccak("MinEEZ / Chiado / rollup 5 / "+target.name+" v1")
     predicted=checksum(keccak("0xff"+FACTORY[2:]+salt[2:]+keccak(init)[2:]))
@@ -162,9 +175,12 @@ def deploy(d, plan, data, live, check, target):
         require(d.get(target.code_hash,digest(runtime))==digest(runtime),"Factory code mismatch")
     elif live:
         require(manifest.exists() and json.loads(manifest.read_text())==deployment,"Rehearsed bytecode mismatch")
+        if target.name=="accounts":
+            receipt = json.loads((target.work / "chiado-receipt.json").read_text()) if (target.work / "chiado-receipt.json").exists() else None
+            deployment["accountsBlock"] = int(receipt["blockNumber"],16) if receipt else d["accountsBlock"]
         MANIFEST.write_text(json.dumps({**d,**deployment},indent=2)+"\n")
-        if target.name=="functions":
-            (ROOT / "web/dist/function-account.json").write_bytes((target.work/"function-account.json").read_bytes())
+        if target.name!="builder":
+            (ROOT / "web/dist" / target.source_file).write_bytes((target.work/target.source_file).read_bytes())
         run("node",str(ROOT / "web/configure.mjs"))
     else:
         manifest.write_text(json.dumps(deployment,indent=2)+"\n")
@@ -173,14 +189,17 @@ def deploy(d, plan, data, live, check, target):
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--functions",action="store_true",help="select the Solidity function deployment")
+    select=parser.add_mutually_exclusive_group()
+    select.add_argument("--functions",action="store_true",help="select the single-use function deployment")
+    select.add_argument("--accounts",action="store_true",help="select the persistent account factory")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--prepare",action="store_true",help="compile sources and predict addresses offline")
     group.add_argument("--check",action="store_true",help="read-only preflight on Chiado")
     group.add_argument("--fork",action="store_true",help="rehearse on local Anvil at port 18865")
     group.add_argument("--broadcast",action="store_true",help="deploy on Chiado with capped test gas and update the manifest")
     args = parser.parse_args()
-    target = Factory("functions","functionAccount") if args.functions else Factory("builder","program")
+    target = (Factory("accounts","persistentAccount") if args.accounts else
+              Factory("functions","functionAccount") if args.functions else Factory("builder","program"))
     target.work.mkdir(parents=True,exist_ok=True)
     current = json.loads(MANIFEST.read_text())
     require(current["chainId"] == 10200 and current["rollupId"] == 5, "Chiado rollup 5 only")

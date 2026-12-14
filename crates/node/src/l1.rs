@@ -288,13 +288,19 @@ impl Deployment {
                 bail!("invalid payments deployment");
             }
         }
-        if j.get("functions").is_some() || j.get("functionAccountInitCodeHash").is_some() {
-            let factory = a("functions")?;
-            if factory.is_zero()
-                || h("functionAccountInitCodeHash")?.is_zero()
-                || ["gateway", "payments", "builder"].iter().any(|key| a(key).ok() == Some(factory))
-            {
-                bail!("invalid function factory deployment");
+        for (name, hash) in
+            [("functions", "functionAccountInitCodeHash"), ("accounts", "persistentAccountInitCodeHash")]
+        {
+            if j.get(name).is_some() || j.get(hash).is_some() {
+                let factory = a(name)?;
+                if factory.is_zero()
+                    || h(hash)?.is_zero()
+                    || ["gateway", "payments", "builder", "functions", "accounts"]
+                        .iter()
+                        .any(|key| *key != name && a(key).ok() == Some(factory))
+                {
+                    bail!("invalid function factory deployment");
+                }
             }
         }
         Ok(Deployment { json: j.clone(), ..d })
@@ -306,15 +312,40 @@ impl Deployment {
     }
 
     pub fn is_gateway(&self, address: Address) -> bool {
-        ["gateway", "payments", "builder", "functions"]
+        ["gateway", "payments", "builder", "functions", "accounts"]
             .iter()
             .any(|key| as_addr(&self.json[*key]).ok() == Some(address))
     }
 
-    pub fn function_account(&self, wallet: Address, nonce: B256, creation: B256) -> Result<Address> {
+    /// Returns (ledger caller, deployed function). The original factory created
+    /// both per run. MiniAccounts changes only the function between runs.
+    pub fn function_addresses(
+        &self,
+        wallet: Address,
+        nonce: B256,
+        creation: B256,
+        persistent: bool,
+    ) -> Result<(Address, Address)> {
         use mini_codec::{SolValue, keccak256};
+        if persistent {
+            let account = self.persistent_account(wallet)?;
+            return Ok((account, account.create2(nonce, creation)));
+        }
         let salt = keccak256((wallet, nonce, creation).abi_encode());
-        Ok(as_addr(&self.json["functions"])?.create2(salt, as_b256(&self.json["functionAccountInitCodeHash"])?))
+        let account =
+            as_addr(&self.json["functions"])?.create2(salt, as_b256(&self.json["functionAccountInitCodeHash"])?);
+        Ok((account, account.create(1)))
+    }
+
+    pub fn persistent_account(&self, owner: Address) -> Result<Address> {
+        let factory = as_addr(&self.json["accounts"]).context("persistent accounts are not deployed")?;
+        Ok(factory
+            .create2(B256::left_padding_from(owner.as_slice()), as_b256(&self.json["persistentAccountInitCodeHash"])?))
+    }
+
+    #[cfg(target_os = "wasi")]
+    pub fn recipient_account(&self, owner: Address) -> Result<Address> {
+        if self.json.get("accounts").is_some() { self.persistent_account(owner) } else { self.wallet_account(owner) }
     }
 
     /// The wallet-controlled CREATE2 account. This is separate from EEZ's L1 proxy

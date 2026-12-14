@@ -738,14 +738,14 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 #native-receipt { background:white; padding:1.25rem; border:1px solid #b1dbd6; border-radius:12px; margin:1.5rem 0; scroll-margin-top:1rem }
 #native-receipt h2 { font-size:1.3rem; color:var(--green) }
 #native-receipt p { margin:.45rem 0; color:var(--muted); font-size:.95rem }
-#native-dialog { width:min(580px,94%); border-radius:16px; max-height:90svh; overflow-wrap:anywhere }
+#move-dialog,#native-dialog { width:min(580px,94%); border-radius:16px; max-height:90svh; overflow-wrap:anywhere }
 #native-dialog h2 { font-size:1.45rem }
 #native-dialog p { font-size:.94rem }
 #native-review-steps code { font-size:.85rem; min-width:5.2rem; color:var(--blue) }
-#native-addresses { padding:.9rem 1rem; background:var(--bg); border-radius:10px; font-size:.86rem }
-#native-addresses dt { color:var(--muted); margin-top:.45rem }
-#native-addresses dt:first-child { margin:0 }
-#native-addresses dd,#native-raw { font:450 .82rem/1.5 var(--mono); user-select:all; overflow-wrap:anywhere; white-space:pre-wrap }
+:is(#move-addresses,#native-addresses) { padding:.9rem 1rem; background:var(--bg); border-radius:10px; font-size:.86rem }
+:is(#move-addresses,#native-addresses) dt { color:var(--muted); margin-top:.45rem }
+:is(#move-addresses,#native-addresses) dt:first-child { margin:0 }
+:is(#move-addresses,#native-addresses) dd,#native-raw { font:450 .82rem/1.5 var(--mono); user-select:all; overflow-wrap:anywhere; white-space:pre-wrap }
 #native-raw { background:var(--bg); padding:.85rem; border-radius:8px; max-height:18rem; overflow:auto }
 #native-dialog details { margin:1rem 0; padding-bottom:.95rem; border-bottom:1px solid var(--line) }
 #native-dialog summary { font-size:1rem }
@@ -789,3 +789,15 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 .signed-calls code { display:inline-block; min-width:8.4rem; margin-right:.6rem }
 .signed-calls p { color:var(--muted); font-size:.87rem; margin:.6rem 0 0 }
 @media (max-width:620px) { .signed-calls code { display:block } }
+
+#review-balance { background:var(--bg); padding:.95rem 1rem; border-radius:12px; font-size:.92rem }
+#review-balance .destination { display:block; margin:.25rem 0 .55rem; overflow-wrap:anywhere; font-size:.81rem }
+#review-balance>div { display:flex; gap:.3rem 1rem; flex-wrap:wrap; justify-content:space-between; color:var(--muted); line-height:1.55 }
+#review-balance .mono { color:var(--ink); overflow-wrap:anywhere }
+#review-balance b { color:#983d0b; font-weight:600 }
+#legacy-account,#move-result { margin-top:1rem }
+#move-error { color:#ac3220 }
+#move-result { padding:.85rem 1rem; background:#e9fbf6; border-radius:10px }
+#move-dialog .actions { justify-content:flex-end; flex-wrap:wrap }
+#move-dialog h2 { font-size:1.4rem }
+#legacy-account .row { flex-wrap:wrap }

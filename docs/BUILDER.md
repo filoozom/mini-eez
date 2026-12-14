@@ -13,38 +13,69 @@ To start from scratch, type below `// Write code here`. The comment stays until 
 1. Choose **Send to an ML-DSA account** to load the code. **Guide** opens the walkthrough. Only the body is editable. **Copy function** includes the signature and both outer braces.
 2. Choose **Check code**. Solidity compiles in this browser. Compiling does not read your wallet or submit anything.
 3. Choose **Connect & review**, or **Review transaction** if connected. Compare the recipient with the ML-DSA address under the editor. Review runs the code locally against the current L2 state to find the required calls and expected results.
-4. Choose **Deploy & run on Chiado**. Your wallet posts one transaction to the [factory](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272). It sends zero xDAI with the call. You pay test gas. Source, comments and addresses become public.
+4. Choose **Deploy & run on Chiado**. Your wallet posts one transaction to the [factory](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0). It sends zero xDAI with the call. You pay test gas. Source, comments and addresses become public.
 5. Open **Trace in Explorer**. Compare the L1 receipt with the L2 results, then expand **View Function.sol from Sourcify** to read the verified code. Retrying source verification does not send another transaction.
 
 ```solidity
 function executeCrossChain() {
+  uint256 start = l2.balanceOf(A, msg.sender);
   l1.mint(A, ONE);
   l1.deposit(A, ONE);
 
-  uint256 n = l2.balanceOf(A, msg.sender);
-  require(l2.transfer(A, browser, n));
+  uint256 added = l2.balanceOf(A, msg.sender) - start;
+  require(l2.transfer(A, browser, added));
 }
 ```
 
-The faucet mints an ERC-20 on Chiado. The vault locks it and credits the temporary account on L2. The ledger reports the new balance to the Solidity function. Its next line spends exactly the amount returned. A failure at any point rolls back the transaction. A mined revert still costs gas.
+The function saves your starting balance. The faucet mints a test ERC-20 on Chiado and the vault locks it. MinEEZ credits your wallet’s L2 account. The next read sees the deposit immediately. If you held 10 A at the start, the function now sees 11 A and sends just the increase, 1 A, to the browser. You keep the other 10 A. A failure rolls back the transaction. A mined revert still costs gas.
+
+## Why reuse an account
+
+A **persistent Builder account** is the address your Chiado wallet uses on the MinEEZ ledger. The site calls it **My Chiado wallet on L2**. You keep the same wallet and key. You can close the tab, switch browsers or edit your function and still control that balance. Each function gets its own new contract. Its permission to make calls ends when that run ends.
+
+Try these three functions in sequence with a starting balance of zero. Compare **Call account** and **Function** in each review. The first address stays the same. The second changes.
+
+| Function | Wallet on L2 | Browser on L2 | Wallet on Chiado |
+| --- | ---: | ---: | ---: |
+| [Keep A on L2](examples/proxy.md) | 0 → 1 A | 0 A | No change to A |
+| [Spend existing A](examples/spend.md) | 1 → 0.5 A | 0 → 0.5 A | No change to A |
+| [Withdraw existing A](examples/redeem.md) | 0.5 → 0 A | 0.5 A | Gains 0.5 A |
+
+Only the first function mints and deposits. The second changes who can spend the credit. Only the third releases an ERC-20 from the vault. Each run costs test gas on Chiado.
+
+### Why the old Builder could see a balance but could not spend it
+
+The ledger lets anyone read a balance. It only lets the **caller** spend its own balance. Specifying an owner in `balanceOf` changes which balance you read. There is no owner argument to `transfer`.
+
+The [original factory](../contracts/src/MiniFunctions.sol) gave each run a fresh account derived from your wallet, a new number and the code. That address started with zero. Both the [account contract](../contracts/src/MiniFunctionAccount.sol) and the attester limited payments to that run’s new deposits and required an empty account at the end. Even when a previous run had paid 10 A to your wallet’s old proxy, a new function could only read those 10 A.
+
+The [current factory](../contracts/src/MiniAccounts.sol) derives one [account](../contracts/src/MiniAccount.sol) per calling wallet. The contract lives on Chiado. Its address identifies your balance on L2. Each run creates a separate function that can call this account only while executing the exact reviewed operations in order. The account checks the method, token, recipient and amount. MinEEZ still checks funds. A prior function cannot return later and take more.
+
+### What happens to earlier balances?
+
+- **Leave them there.** The original [proxy](../contracts/src/MiniPayments.sol) only obeys the [payment router](../contracts/src/MiniPayments.sol). Its existing payment and top-up calls continue to work. A new factory cannot change who that proxy obeys.
+- **Move an older balance.** If the older proxy holds A or B, Builder shows it separately. Review the amount and both L2 addresses, then approve a payment through the original router. The tokens stay on MinEEZ. The vault and total supply stay unchanged. Choose each token separately. Nothing moves automatically.
+- **Spend from the browser.** The ML-DSA account is independent. A Solidity function can read its balance and pay it. Only the ML-DSA key can authorize a debit. Use [MinEEZ · L2](NATIVE.md) to send to your wallet on L2 or withdraw to Chiado.
+
+Keeping two wallet addresses equally prominent would also work, but you would have to choose where to deposit and remember which balance each function could use. Builder defaults to the reusable address and shows the old one when it has funds. No migration of the rollup or change to its state transition rules is needed.
 
 ## Who controls the balance?
 
-The **first two examples differ only in the final recipient**. Replace `browser` with `walletProxy` to change who can spend next. In both cases the vault backs the credit and the tokens stay on MinEEZ.
+| Example and complete guide | L2 entries | Result |
+| --- | ---: | --- |
+| [Send to an ML-DSA account](examples/send.md) | 4 | Browser key controls 1 more A on L2 |
+| [Keep A on L2](examples/proxy.md) | 3 | Chiado wallet controls 1 more A on L2 |
+| [Spend existing A](examples/spend.md) | 2 | Browser gains 0.5 A from the wallet’s L2 balance |
+| [Withdraw existing A](examples/redeem.md) | 2 | Chiado wallet receives 0.5 A on L1 from an earlier deposit |
+| [Split between both accounts](examples/split.md) | 5 | Each account gains 1 A |
+| [Deposit and withdraw B](examples/withdraw.md) | 5 | Wallet receives an actual 1 B ERC-20 on L1 |
+| [Check available funds](examples/check.md) | 1 or 2 | Tests for 1 A across the accounts. No transfer. |
 
-| Example and complete guide | L2 entries | Final result | See it on Chiado |
-| --- | ---: | --- | --- |
-| [Send to an ML-DSA account](examples/send.md) | 3 | Browser key controls 1 A on L2 | [24,466,763](https://gnosis-chiado.blockscout.com/tx/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) |
-| [Keep it in my wallet proxy](examples/proxy.md) | 3 | Chiado wallet controls 1 A on L2 | [24,466,764](https://gnosis-chiado.blockscout.com/tx/0x1f955900c5019d62d79a0e564c47850c9a4194620097d88943fd1c9484e1489d) |
-| [Split between both accounts](examples/split.md) | 5 | Each account gains 1 A | [24,466,765](https://gnosis-chiado.blockscout.com/tx/0xce2e372f57648b4c50ce018fcff8c9d680ae4dc7108e8ce68d4a7924ab782598) |
-| [Withdraw to Chiado](examples/withdraw.md) | 4 | Wallet receives an actual 1 B ERC-20 on L1 | [24,466,766](https://gnosis-chiado.blockscout.com/tx/0x44128232f4aa54f84dfcd1cfd6c3b18cb127e92a13af7f0832172e7ca573f052) |
-| [Check available funds](examples/check.md) | 1 or 2 | Tests for 1 A across the accounts. No transfer. | [24,466,017](https://gnosis-chiado.blockscout.com/tx/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c) |
+**ML-DSA.** A browser account can sign an L2 transfer without the holder sending an L1 transaction. Someone must still pay to publish the batch on Chiado. This website asks your connected wallet to do that. Receiving a payment requires no signature.
 
-- **ML-DSA.** Receiving tokens requires no signature from the recipient. The recipient can later authorize an L2 transfer using only the browser key. A publisher includes the signed transaction in a batch on Chiado. [See the separate transfer](https://mineez.gcd.ovh/#explorer/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) where the demo key sent its 2 A from the first and third runs to the proxy. The L2 signature is distinct from the L1 gas payment.
-- **Wallet proxy.** The payment router derives a stable proxy for the wallet calling the factory. Every spend from this proxy requires a cross-chain instruction from that wallet on L1. [See a proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748) of 0.05 A. That earlier transaction spent an existing L2 balance through the router.
-- **Withdrawal.** The vault burns the corresponding L2 credit and releases an ERC-20 on Chiado. The holder can spend it on L1 independently of MinEEZ.
+**Wallet on L2.** Every spend requires a cross-chain call from your wallet on Chiado. At the factory entry point, `msg.sender` is the calling wallet. Inside `executeCrossChain`, `msg.sender` and `walletProxy` both identify its reusable account. Deposits already credit this address. For L2 payments, use the displayed L2 address. A raw Ethereum address does not select the account.
 
-Inside `executeCrossChain`, `msg.sender` is the **single-use run account**. Use it to read the newly deposited amount. At the factory entry point, `msg.sender` is the **calling wallet**. `walletProxy` is the address the payment router derives for that wallet. Sending to the wallet’s raw Ethereum address bypasses that mapping.
+**Withdrawal.** The vault burns the corresponding L2 credit and releases an ERC-20 on Chiado. The holder can spend it on L1 independently of MinEEZ.
 
 **Key lifetime.** The browser creates a random ML-DSA-44 key for this wallet, site and browser profile. Compare the full address and choose **Check key** to verify it locally. Clearing storage can permanently lock you out. Your Ethereum wallet cannot regenerate this key. Another profile gets a new ML-DSA account and retains the same wallet proxy.
 
@@ -52,7 +83,7 @@ Inside `executeCrossChain`, `msg.sender` is the **single-use run account**. Use 
 
 The browser compiles Solidity, executes it locally for review and prepares a batch of L2 inputs and results. The test attester verifies the proposed transition against a partial state witness and signs the batch digest with ECDSA. The browser checks that signature before requesting wallet approval.
 
-In **one L1 transaction**, the factory creates an account and your function contract, posts the prepared batch to EEZ, then runs the function. Calls through the L1 proxies must match the prepared entries in order. Solidity uses each returned value immediately. The full batch travels in calldata. There are no blobs or production validity proofs on this deployment.
+In **one L1 transaction**, the factory creates your account on first use, deploys your function contract, posts the prepared batch to EEZ, then runs the function. Calls through the L1 proxies must match the prepared entries in order. Solidity uses each returned value immediately. The full batch travels in calldata. There are no blobs or production validity proofs on this deployment.
 
 **One successful run adds one batch.** The explorer counts batches from the configured gateway events. One batch can contain several L2 entries. Each consumed result has its own EEZ log. These calls share the L1 transaction. A read can advance the batch count without changing the state root, which is the fingerprint of the ledger state.
 
@@ -62,7 +93,7 @@ In **one L1 transaction**, the factory creates an account and your function cont
 
 | Code | Effect |
 | --- | --- |
-| `l1.mint(A, ONE)` | The test faucet creates 1 A for the run account on L1. This consumes no L2 entry. |
+| `l1.mint(A, ONE)` | The test faucet creates 1 A for the wallet’s account on L1. This consumes no L2 entry. |
 | `l1.deposit(A, ONE)` | The account approves the vault. The vault locks 1 A and calls `IMiniBridge.mint` on L2. |
 | `l2.balanceOf(A, msg.sender)` | The ledger returns an unsigned integer in the same transaction. Use it in arithmetic or a condition. |
 | `l2.transfer(A, browser, n)` | The ledger sends `n` base units of A to the browser’s L2 address and returns `true` on success. |
@@ -70,18 +101,18 @@ In **one L1 transaction**, the factory creates an account and your function cont
 
 `A` and `B` are test token addresses. `ONE` is 10¹⁸ base units. The [L2 interfaces](../contracts/src/interfaces/IMiniModules.sol) describe two Rust modules. The ledger at `0xE0002` accepts transfers and reads. The bridge at `0xE0001` accepts mints and burns from the vault. A balance read consumes a prepared EEZ entry, which requires a normal call.
 
-The editor supports arithmetic, conditions and up to eight executed helper calls, including the faucet. Include at least one L2 call. Spend only fresh tokens and finish with an empty run account. The helpers cannot debit existing balances. Each amount is capped at 1,000,000 tokens. The source limit is 4,096 bytes and creation code is limited to 8 KiB. The public factory independently checks the operations the deployed function asks its account to perform.
+The editor supports arithmetic, conditions and up to eight executed helper calls, including the faucet. Include at least one L2 call. Deposit all faucet tokens in the same run. You can keep an L2 balance or spend an existing one without minting. Each amount is capped at 1,000,000 tokens. The source limit is 4,096 bytes and creation code is limited to 8 KiB. The public factory independently checks the operations the deployed function asks its account to perform.
 
 ## Reproduce the public runs
 
-From the repository root with Node 22+, run these read-only checks. They use the pinned Solidity compiler, finalized Chiado data and Sourcify. They require no key.
+From the repository root with Node 22+, run these read-only checks. These historical runs used the original single-use accounts. The checks use the pinned Solidity compiler, finalized Chiado data and Sourcify. They require no key.
 
 ```bash
 node web/check-examples.mjs --sourcify
 node web/check-function.mjs --sourcify
 ```
 
-The [five-guide check](../web/check-examples.mjs) compares the creation and deployed bytecode, EEZ roots, return values, transfer logs and the two spending paths. The [dedicated balance check](../web/check-function.mjs) inspects the branch that read 0 A and then 1 A. See the [example receipts](chiado-examples.json), [balance check](chiado-function.json) and [earlier payment examples](chiado-payments.json).
+The [original five-guide check](../web/check-examples.mjs) compares the creation and deployed bytecode, EEZ roots, return values, transfer logs and the two spending paths. The [dedicated balance check](../web/check-function.mjs) inspects the branch that read 0 A and then 1 A. See the [example receipts](chiado-examples.json), [balance check](chiado-function.json) and [earlier payment examples](chiado-payments.json).
 
 ## Earlier fixed-plan demo
 

@@ -35,5 +35,10 @@
   "functions": "0xe3b259f44f2607997c51AA082114BC2bA27aB272",
   "functionAccountInitCodeHash": "0x6ced9697d9da29e6c958658396d23926e806bcc7c48c7857a5793b2772bb514f",
   "functionAccountCodeSha256": "c79f1a63189229c8bcd29d2ab02d12eb771c7be79269a6a2a33ce44ad893e1ce",
-  "functionsCodeSha256": "dfa0219e8e1cff50262fa3cd5966eb3e6e49423e27722590844be0c7d6620c41"
+  "functionsCodeSha256": "dfa0219e8e1cff50262fa3cd5966eb3e6e49423e27722590844be0c7d6620c41",
+  "accounts": "0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0",
+  "persistentAccountInitCodeHash": "0x22501d39043cecb7ac8504fbbfd776eda89c30379ea27784d37a71ddbb54e4c9",
+  "persistentAccountCodeSha256": "40dee2adb41ad0c4a01201e864b0ce1966127452ee9dcecb287beddaefbda283",
+  "accountsCodeSha256": "85a944cfd5a13eda5149df680f1a61f01fd439ab9fdb048760f5a140154dca3c",
+  "accountsBlock": 24468012
 }

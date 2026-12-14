@@ -14,7 +14,7 @@ mkdirSync(resolve(dest,'public'),{recursive:true})
 for (const name of ['app.mjs','architecture.mjs','stf.mjs','ui.mjs','explorer.mjs','rollup.mjs','wallet.mjs','transfer.mjs',
   'receipt.mjs','runtime.mjs','deployment.mjs','mini.wasm','mark.svg','layers.svg','styles.css',
   'builder.mjs','native.mjs','editor.mjs','prism-editor.mjs','prism-editor.css','guides.mjs',
-  'verification.mjs','solidity.mjs','compiler.js','function-account.json',
+  'verification.mjs','solidity.mjs','compiler.js','function-account.json','persistent-account.json',
   'geist.woff2','geist-mono.woff2','geist-LICENSE.txt','geist-mono-LICENSE.txt'])
   copy('dist/'+name,'public/'+name)
 writeFileSync(resolve(dest,'public/solc-0.8.34.js'),await compiler())

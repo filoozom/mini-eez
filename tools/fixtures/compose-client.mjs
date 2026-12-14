@@ -42,7 +42,7 @@ assert.match(await send('/transfer.mjs',200),/transferOf/)
 assert.doesNotMatch(home,/href="#(?:swap|transfer|multicall)"/)
 assert.match(home,/id="function-signature"/)
 assert.match(home,/id="function-end"/)
-assert.match(await send('/guides.mjs',200),/wallet proxy/)
+assert.match(await send('/guides.mjs',200),/Spend existing A/)
 assert.match(await send('/receipt.mjs',200),/verifiedReceipt/)
 assert.match(await send('/explorer.mjs',200),/Execution order/)
 assert.match(await send('/stf.mjs',200),/renderSTF/)
@@ -56,6 +56,7 @@ assert.match(await send('/compiler.js',200),/solidity_compile/)
 assert.equal(createHash('sha256').update(await send('/solc-0.8.34.js',200)).digest('hex'),
   'c8649f8d57f81b3244c7d2dd662efc0620d1ae296f623b347a2c616a6cfd11d8')
 assert.equal(JSON.parse(await send('/function-account.json',200)).contractIdentifier,'src/MiniFunctionAccount.sol:MiniFunctionAccount')
+assert.equal(JSON.parse(await send('/persistent-account.json',200)).contractIdentifier,'src/MiniAccount.sol:MiniAccount')
 await send('/example.json',404)
 const snapshot = await send('/api/state?wallet='+address,200)
 assert.equal(snapshot.readOnly,!signed)
@@ -118,5 +119,18 @@ if (!signed) {
     const proof=await send(url,200,{intent:call,...run({action:'build',...review})})
     assert.deepEqual(Object.keys(proof).sort(),['digest','proof'])
     console.log('PASS  Compiled function history replayed and a Solidity balance read attested via the socket')
+    if (deployment.accounts) {
+      await new Promise(resolve=>setTimeout(resolve,5200))
+      const previous=state.batches.find(b=>b.persistent && b.functionAccount===state.account.address &&
+        b.entries.length===2 && b.entries[1].steps[0].call.method.startsWith('transfer('))
+      assert.ok(previous && BigInt(state.account.a)>=500000000000000000n)
+      const spend={...call,kind:'persistent',creationHash:previous.creationHash,
+        steps:[{op:2,token:'A',amount:'0'},{op:3,token:'A',to:state.user.address,amount:'500000000000000000'}]}
+      const prepared={...review,intent:spend}
+      const {witness}=run({action:'build',...prepared})
+      const result=await send(url,200,{intent:spend,witness})
+      assert.deepEqual(Object.keys(result).sort(),['digest','proof'])
+      console.log('PASS  Isolated signer approved a spend from the wallet’s existing L2 balance')
+    }
   }
 }

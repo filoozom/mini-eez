@@ -58,7 +58,7 @@ pub fn request(req: Value) -> Result<Value> {
                 !d.json.as_object().context("missing deployment")?.values().any(|v| as_addr(v).ok() == Some(owner)),
                 "Enter a wallet, not a deployment address."
             );
-            return Ok(json!({"owner":owner.to_checksum(None),"to":d.wallet_account(owner)?.to_checksum(None)}));
+            return Ok(json!({"owner":owner.to_checksum(None),"to":d.recipient_account(owner)?.to_checksum(None)}));
         }
         let plan = Plan::from_snapshot(&session.d, &req["snapshot"], &req["intent"], &session.state)?;
         match req["action"].as_str() {
@@ -190,6 +190,9 @@ impl Session {
             if !d.json["payments"].is_null() {
                 trace["walletProxy"] = json!(d.wallet_account(event.wallet)?);
             }
+            if !d.json["accounts"].is_null() {
+                trace["builderAccount"] = json!(d.persistent_account(event.wallet)?);
+            }
             trace["post"] = json!(post);
             trace["block"] = json!(block);
             trace["blockHash"] = json!(hash);
@@ -240,9 +243,19 @@ impl Session {
         } else {
             None
         };
+        let builder = if d.json.get("accounts").is_some()
+            && !snapshot["wallet"].is_null()
+            && snapshot["l1Block"].as_u64().context("invalid head")? >= d.json["accountsBlock"].as_u64().unwrap_or(0)
+        {
+            let address = d.persistent_account(as_addr(&snapshot["wallet"])?)?;
+            ensure!(address == as_addr(&snapshot["account"])?, "Builder account mismatch");
+            Some(account(address)?)
+        } else {
+            None
+        };
         Ok(json!({"source":"Chiado gateway","live":true,"registry":d.eez,"chainId":d.chain_id,"rollupId":d.rollup_id,
             "root":root,"initialRoot":d.initial_root,"l1Block":snapshot["l1Block"],"blockHash":snapshot["blockHash"],
-            "l1Proxy":self.signer.as_ref().map(|s|d.proxy_of(s.address()).to_checksum(None)),"vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"batches":batches}))
+            "l1Proxy":self.signer.as_ref().map(|s|d.proxy_of(s.address()).to_checksum(None)),"vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"account":builder,"batches":batches}))
     }
 
     // Generate the exact unsigned transaction body in the same code path used

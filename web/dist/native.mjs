@@ -1,5 +1,5 @@
 import {$, $$, amount, copyButton, format, node, numbered, quote, short, show} from './ui.mjs'
-import {receipts} from './guides.mjs'
+import {demos,receipts} from './guides.mjs'
 import deployment from './deployment.mjs'
 
 // These are the fixed operations constructed by Plan::ops in gateway.rs.
@@ -128,7 +128,7 @@ export function setupNative(live,perform){
       'Expected on L2 · '+format(quote(n,state.pool))+' B':'Reading the Chiado exchange…'
     else if(kind==='transfer') effect.textContent=units(n,t)+' stays on MinEEZ.'
     else effect.textContent=units(n,t)+' to '+(kind==='withdraw'?'your Chiado wallet':kind==='release'?'the Chiado proxy':'your ML-DSA account')+'.'
-    const proof=$('#native-example'),hash=receipts[presets[kind].example]
+    const proof=$('#native-example'),hash=demos[kind==='withdraw'?'direct':kind] || receipts[presets[kind].example]
     show(proof,Boolean(hash && state?.batches.some(b=>b.post===hash)))
     if(hash) proof.href='#explorer/'+hash
     show($('#native-funding'),Boolean(insufficient && kind!=='return' && t==='A'))
@@ -160,7 +160,7 @@ export function setupNative(live,perform){
     draw()
     try {
       const mode=destination.value
-      const to=mode==='self'?state.proxy.address:address.value.trim()
+      const to=mode==='self'?(state.account || state.proxy).address:address.value.trim()
       approval=await live.reviewNative(kind,amount(field.value),token.value,to,{wallet:mode==='wallet'})
       if(stale()) throw new Error('Review changed. Please try again.')
       if(kind==='transfer' && mode==='account' && approval.intent.owner)
@@ -226,7 +226,7 @@ export function setupNative(live,perform){
       ' · '+steps.length+' operation'+(steps.length===1?'':'s')+' · '+calls+' call'+(calls===1?'':'s')+' to Chiado'))
     for(const item of batch.balances.filter(b=>b.before!==b.settled)){
       const owner=item.address===data.user.address.toLowerCase()?'ML-DSA account':
-        item.address===data.proxy.address.toLowerCase()?'Wallet proxy':short(item.address)
+        item.address===(data.account || data.proxy).address.toLowerCase()?'Your wallet':short(item.address)
       const t=item.token===deployment.tokenA.toLowerCase()?'A':'B'
       receipt.append(node('p','',owner+' on L2 · '+units(item.before,t)+' → '+units(item.settled,t)))
     }

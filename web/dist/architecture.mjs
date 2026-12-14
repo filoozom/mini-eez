@@ -1,24 +1,27 @@
 import {$, node, icon, press} from './ui.mjs'
 import {examples} from './solidity.mjs'
-import {guides,shared,receipts,spending} from './guides.mjs'
+import {guides,shared,demos,receipts,spending} from './guides.mjs'
 import deployment from './deployment.mjs'
 
 const stages=[
   ['approve','Post batch','Chiado · L1','Prepare the calls',
-    'Your browser compiles the function and works out which L2 calls it needs. A test attester signs their results. Your wallet starts one transaction. The factory deploys the function and posts this batch to EEZ.',
-    'eez.postAndVerifyBatch(batch)','EEZ checks the attestation and prepares three results.'],
+    'Your browser compiles the function and discovers its L2 calls. A test attester signs the batch. In one wallet transaction the factory deploys your function and posts this batch to EEZ.',
+    'eez.postAndVerifyBatch(batch)','EEZ checks the attestation and prepares four results.'],
+  ['read','Read','MinEEZ → Chiado','Remember the starting balance',
+    'The ledger returns the balance of your wallet on L2. Solidity saves that number so the function can keep your existing funds intact.',
+    'uint256 start = l2.balanceOf(A, msg.sender)','This first read returns before the next line runs.'],
   ['mint','Mint','Chiado · L1','Get one test A',
-    'The function asks a faucet for one test token. A new account holds it just for this run. The faucet is on Chiado, so this step uses no L2 entry.',
-    'l1.mint(A, ONE)','The run account now holds 1 A on Chiado.'],
+    'The faucet mints an ERC-20 test token to your wallet’s account contract. This step happens on Chiado and uses no L2 entry.',
+    'l1.mint(A, ONE)','The account can now deposit 1 A.'],
   ['vault','Deposit','Chiado → MinEEZ','Lock on L1, credit on L2',
-    'The vault locks 1 A on Chiado. It calls the MinEEZ bridge through an EEZ proxy. This consumes the first L2 entry and credits the temporary account.',
-    'l1.deposit(A, ONE)','1 A on L2 is backed by 1 A in the Chiado vault.'],
-  ['read','Read','MinEEZ → Chiado','Use the L2 return value',
-    'Solidity reads the balance it just created. EEZ matches this request to the second prepared call and returns 1 A immediately. The function can use that number on its next line.',
-    'uint256 n = l2.balanceOf(A, msg.sender)','n holds the deposit amount. This read leaves balances unchanged.'],
+    'The vault locks 1 A on Chiado. Through EEZ it asks the MinEEZ bridge to credit your wallet on L2.',
+    'l1.deposit(A, ONE)','The L2 ledger now holds one more A for your wallet.'],
+  ['read','Read again','MinEEZ → Chiado','Measure the increase',
+    'The second read sees the deposit. Solidity subtracts the starting balance to find out exactly how much the function received.',
+    'uint256 added = l2.balanceOf(A, msg.sender) - start','The difference is exactly 1 A.'],
   ['ledger','Send','MinEEZ · L2','Choose who can spend next',
-    'The last entry moves 1 A to the browser’s L2 account. The ML-DSA key can authorize a future L2 transfer. Change the recipient to walletProxy to require a Chiado wallet call for every future spend.',
-    'l2.transfer(A, browser, n)','The vault keeps 1 A locked. The temporary account ends empty.']
+    'The function sends the increase to the browser’s ML-DSA account. That key can authorize a future transfer directly on L2. Leaving the deposit in your wallet account would require a new Chiado call to spend it.',
+    'l2.transfer(A, browser, added)','The vault keeps 1 A locked. Your wallet keeps its starting L2 balance.']
 ]
 
 export function setupArchitecture() {
@@ -73,8 +76,11 @@ export function exampleMenu(){
   }
 }
 
-const receiptLink=(label,key)=>link(label,deployment.localTest?
-    'https://gnosis-chiado.blockscout.com/tx/'+receipts[key]:'#explorer/'+receipts[key])
+const receiptLink=(label,key)=>{
+  const id=demos[key] || (['toL1','toL2'].includes(key) && receipts[key])
+  if(!id) return document.createDocumentFragment()
+  return link(label,deployment.localTest?'https://gnosis-chiado.blockscout.com/tx/'+id:'#explorer/'+id)
+}
 
 export function guidePage(name){
   const g=guides[name]
@@ -93,9 +99,10 @@ export function guidePage(name){
   }
   steps.append(node('h2','','Follow the calls'),list,node('h2','','What to look for in Explorer'),node('p','',g.evidence))
   steps.append(receiptLink('Open the Chiado receipt →',name))
-  if(g.follow){
+  if(g.follow?.some(key=>demos[key])){
     steps.append(node('h2','','See how the next payment works'))
     for (const key of g.follow) {
+      if(!demos[key]) continue
       const {label,detail}=spending[key]
       steps.append(node('p','',detail),receiptLink(label+' →',key))
     }
@@ -103,7 +110,7 @@ export function guidePage(name){
   steps.append(node('h2','','Try a variation'),node('p','',g.change),node('p','',g.caution))
   const code=node('aside')
   code.append(node('h2','','Who can spend next?'),node('p','',g.next),node('pre','guide-code',examples[name]),
-    node('p','guide-note','Inside this function, msg.sender is the temporary account. browser is the ML-DSA address. walletProxy is the L2 address controlled by your wallet.'),
+    node('p','guide-note','Inside the function, msg.sender and walletProxy both mean your wallet’s reusable L2 account. browser is the ML-DSA address.'),
     node('h2','','Run it'),node('p','',shared.run),link('Load in builder →','#builder/'+name,'button primary'))
   const more=node('div','guide-more')
   more.append(node('h2','','What EEZ does'),node('p','',shared.eez),node('p','',shared.limits))

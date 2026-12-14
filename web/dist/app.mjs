@@ -4,7 +4,7 @@ import {renderSTF} from './stf.mjs'
 import {guides} from './guides.mjs'
 import {explorer,loadingExplorer} from './explorer.mjs'
 import {networkSession} from './wallet.mjs'
-import {setupBuilder} from './builder.mjs'
+import {setupBuilder,setupMove} from './builder.mjs'
 import {setupNative} from './native.mjs'
 import deployment from './deployment.mjs'
 
@@ -43,6 +43,7 @@ setupArchitecture()
 exampleMenu()
 const builder=setupBuilder(live,perform)
 const native=setupNative(live,perform)
+const move=setupMove(live,perform)
 if(deployment.localTest) $('#network-name').textContent='Local Anvil'
 
 function render(){
@@ -70,7 +71,7 @@ function render(){
   show($('#identity'),connected)
   if(connected){
     for(const [who,addr,copy] of [['user','account-id','copy-address'],['proxy','proxy-id','copy-proxy']]){
-      const {address,a,b}=state[who]
+      const {address,a,b}=who==='proxy'?(state.account || state.proxy):state.user
       const name=who==='user'?'browser':'proxy'
       if($('#'+addr).textContent!==address) $('#key-result').textContent=''
       $('#'+addr).textContent=address
@@ -107,6 +108,7 @@ function render(){
   }
   builder.render({state,page:onL2?'native':page,busy})
   native.render({state,busy,onL2,operation})
+  move.render(state,busy)
   if(page==='stf') renderSTF(state,routeParts()[1],$('#network').dataset.state==='failed')
 }
 
@@ -180,7 +182,8 @@ async function perform(action,n,review){
     state=action==='connect'?await live.connect():read?await live.refresh():await live.post(action,n,progress,review)
     if(!read) {
       const latest=state.batches[state.index]
-      if(action==='solidity') builder.settled(latest,state,review)
+      if(action==='solidity' || action==='persistent') builder.settled(latest,state,review)
+      else if(action==='pay') move.settled(latest,state)
       else native.settled(latest,state,action)
       progress('Settled in block '+numbered(latest.block)+'.',latest.post)
     } else if(live.pending) progress('Check the pending receipt before posting again. This will not send another transaction.',live.pending)

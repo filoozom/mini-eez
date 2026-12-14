@@ -27,6 +27,7 @@ struct Calls {
     steps: Vec<Value>,
     error: Option<String>,
     entered: bool,
+    persistent: bool,
     faucet: [U256; 2],
     deposited: [U256; 2],
 }
@@ -63,7 +64,10 @@ impl Calls {
             let to = Address::from_slice(&args[44..64]);
             ensure!(!to.is_zero(), "Choose a nonzero L2 address.");
             if to == self.account {
-                ensure!(op == 2, "A transfer needs a recipient other than msg.sender.");
+                ensure!(
+                    op == 2,
+                    "A transfer needs a recipient other than msg.sender. Leave tokens here by omitting the transfer."
+                );
             } else {
                 step["to"] = json!(to.to_checksum(None));
             }
@@ -81,14 +85,16 @@ impl Calls {
                     self.deposited[t] += n;
                     "mint(address,address,uint256)"
                 } else {
-                    ensure!(n <= self.deposited[t], "Deposit enough {symbol} before withdrawing.");
-                    self.deposited[t] -= n;
+                    if !self.persistent {
+                        ensure!(n <= self.deposited[t], "Deposit enough {symbol} before withdrawing.");
+                        self.deposited[t] -= n;
+                    }
                     "burn(address,address,uint256)"
                 };
                 (self.vault, BRIDGE, call_words(method, &[word_addr(token), word_addr(self.account), word_u256(n)]))
             }
             _ => {
-                if op == 3 {
+                if op == 3 && !self.persistent {
                     ensure!(
                         n <= self.deposited[t],
                         "Deposit enough {symbol} before transferring. The function can spend only its own deposit."
@@ -99,6 +105,12 @@ impl Calls {
             }
         };
         let entry = self.builder.push_l1_call(to_l2(source), target, data);
+        if self.persistent && (op == 3 || op == 4) && !entry.success {
+            bail!(
+                "Step {} failed. Check the recipient and available {symbol} in your wallet account on L2.",
+                self.steps.len() + 1
+            );
+        }
         ensure!(entry.success, "L2 call {} failed. Check the recipient and amount.", self.steps.len() + 1);
         self.steps.push(step);
         Ok(if op == 1 || op == 4 { vec![] } else { entry.returnData.to_vec() })
@@ -149,8 +161,8 @@ pub fn discover(d: &Deployment, state: &State, req: &Value) -> Result<Value> {
         "Unexpected Solidity deployment bytecode."
     );
     let hash = keccak256(&creation);
-    let account = d.function_account(wallet, nonce, hash)?;
-    let program = account.create(1);
+    let persistent = req["kind"] == "persistent";
+    let (account, program) = d.function_addresses(wallet, nonce, hash, persistent)?;
     let mut trace = Calls {
         account,
         program,
@@ -160,6 +172,7 @@ pub fn discover(d: &Deployment, state: &State, req: &Value) -> Result<Value> {
         steps: vec![],
         error: None,
         entered: false,
+        persistent,
         faucet: [U256::ZERO; 2],
         deposited: [U256::ZERO; 2],
     };
@@ -195,7 +208,7 @@ pub fn discover(d: &Deployment, state: &State, req: &Value) -> Result<Value> {
     for (i, symbol) in ["A", "B"].into_iter().enumerate() {
         ensure!(trace.faucet[i].is_zero(), "Deposit all the {symbol} you mint in this run.");
         ensure!(
-            trace.deposited[i].is_zero(),
+            persistent || trace.deposited[i].is_zero(),
             "Send or withdraw every {symbol} you deposit. This account runs only once."
         );
     }

@@ -36,7 +36,13 @@ pub struct Plan {
 impl Plan {
     /// 'snapshot' is fetched by the server, never taken from a submitted witness.
     pub fn from_snapshot(d: &Deployment, snapshot: &Value, intent: &Value, state: &State) -> Result<Self> {
-        if intent["kind"] == "builder" || intent["kind"] == "solidity" {
+        let factory = match intent["kind"].as_str() {
+            Some("builder") => Some("builder"),
+            Some("solidity") => Some("functions"),
+            Some("persistent") => Some("accounts"),
+            _ => None,
+        };
+        if let Some(factory) = factory {
             let root = as_b256(&snapshot["root"])?;
             ensure!(root_of(state) == root, "State changed. Refresh and retry.");
             let program = Program::parse(d, snapshot, intent)?;
@@ -47,7 +53,7 @@ impl Plan {
                 amount: U256::ZERO,
                 quote: U256::ZERO,
                 root,
-                gateway: as_addr(&d.json[if intent["kind"] == "solidity" { "functions" } else { "builder" }])?,
+                gateway: as_addr(&d.json[factory])?,
             });
         }
         let amount = U256::from_str_radix(intent["amount"].as_str().context("missing amount")?, 10)?;
@@ -94,7 +100,7 @@ impl Plan {
                     let to = checked_address(&intent[field])?;
                     let owner = &intent[if field == "to" { "owner" } else { "secondOwner" }];
                     if !owner.is_null() {
-                        ensure!(to == d.wallet_account(checked_address(owner)?)?, "recipient proxy mismatch");
+                        ensure!(to == d.recipient_account(checked_address(owner)?)?, "recipient proxy mismatch");
                     }
                     ensure!(to != sender, "Use a different L2 account as the recipient.");
                     ensure!(
@@ -358,6 +364,7 @@ fn a_token(d: &Deployment, t: usize) -> Result<Address> {
 
 pub struct Program {
     address: Address,
+    program: Address,
     creation_hash: Option<B256>,
     nonce: B256,
     hash: B256,
@@ -367,7 +374,8 @@ impl Program {
     fn parse(d: &Deployment, snapshot: &Value, intent: &Value) -> Result<Self> {
         let wallet = as_addr(&snapshot["wallet"])?;
         let nonce = as_b256(&intent["nonce"])?;
-        let creation_hash = if intent["kind"] == "solidity" {
+        let persistent = intent["kind"] == "persistent";
+        let creation_hash = if persistent || intent["kind"] == "solidity" {
             let hash = as_b256(&intent["creationHash"])?;
             ensure!(!hash.is_zero(), "Missing compiled function hash.");
             Some(hash)
@@ -415,29 +423,34 @@ impl Program {
                             "Choose an L2 recipient."
                         );
                     }
-                    ensure!(l2[t] >= n, "Step {} needs a larger deposit.", i + 1);
-                    l2[t] -= n;
+                    // Legacy accounts have a per-run budget. Persistent accounts
+                    // use the actual ledger balance checked by execute_batch.
+                    if !persistent {
+                        ensure!(l2[t] >= n, "Step {} needs a larger deposit.", i + 1);
+                        l2[t] -= n;
+                    }
                 }
                 _ => bail!("Unsupported step."),
             }
             steps.push(BuilderStep { op, token, account, amount: n });
         }
-        ensure!(l1 == [U256::ZERO; 2] && l2 == l1, "Use all new tokens before finishing.");
+        ensure!(l1 == [U256::ZERO; 2] && (persistent || l2 == l1), "Use all new tokens before finishing.");
         let hash = keccak256(steps.abi_encode());
         ensure!(steps.iter().any(|s| s.op != 0), "Include at least one L2 call.");
-        let address = if let Some(creation) = creation_hash {
-            let account = d.function_account(wallet, nonce, creation)?;
-            ensure!(
-                steps.iter().all(|s| s.op != 3 || s.account != account.create(1)),
-                "Cannot pay the function contract."
-            );
-            account
+        let (address, program) = if let Some(creation) = creation_hash {
+            let (account, program) = d.function_addresses(wallet, nonce, creation, persistent)?;
+            ensure!(steps.iter().all(|s| s.op != 3 || s.account != program), "Cannot pay the function contract.");
+            (account, program)
         } else {
             let salt = keccak256((wallet, nonce, hash).abi_encode());
-            as_addr(&d.json["builder"])?.create2(salt, as_b256(&d.json["programInitCodeHash"])?)
+            let addr = as_addr(&d.json["builder"])?.create2(salt, as_b256(&d.json["programInitCodeHash"])?);
+            (addr, addr)
         };
-        ensure!(steps.iter().all(|s| s.account != address), "Cannot send to the new contract.");
-        Ok(Self { address, nonce, hash, steps, creation_hash })
+        ensure!(
+            steps.iter().all(|s| s.account != address),
+            "Use msg.sender to read this account. Choose another account for transfers."
+        );
+        Ok(Self { address, program, nonce, hash, steps, creation_hash })
     }
     pub fn report(&self, out: &mini_core::BatchOutput) -> Result<Value> {
         let mut entries = out.entries.iter();
@@ -454,10 +467,8 @@ impl Program {
                 reads.push(json!({"index":i,"value":value.to_string()}));
             }
         }
-        let sol = self.creation_hash.is_some();
-        let program = if sol { self.address.create(1) } else { self.address };
         Ok(
-            json!({"program":program.to_checksum(None),"account":self.address.to_checksum(None),"planHash":self.hash,"reads":reads}),
+            json!({"program":self.program.to_checksum(None),"account":self.address.to_checksum(None),"planHash":self.hash,"reads":reads}),
         )
     }
 }

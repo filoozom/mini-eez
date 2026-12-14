@@ -3,7 +3,7 @@ import deployment from './deployment.mjs'
 import {createBodyEditor} from './editor.mjs'
 import {template, functionSource, examples, compileFunction, ledger, bridge} from './solidity.mjs'
 import {verifySource} from './verification.mjs'
-import {guides,receipts} from './guides.mjs'
+import {guides,demos} from './guides.mjs'
 
 const snippets=[
   ['l1.mint', 'Get test tokens on Chiado.', 'l1.mint(A, ONE);'],
@@ -76,15 +76,46 @@ function reviewContent(review,state) {
   $('#review-count').textContent='One '+(deployment.localTest?'local test':'Chiado')+
     ' transaction deploys your function, posts one batch to EEZ and runs '+
     count+' synchronous L2 call'+(count===1?'':'s')+'.'+reason+' If a check fails, everything reverts.'
-  const owner=a=>!a?'this run’s account':a.toLowerCase()===state.user.address.toLowerCase()?'your browser account':
-    a.toLowerCase()===state.proxy.address.toLowerCase()?'your wallet proxy':'this L2 address'
+  const persistent=review.kind==='persistent'
+  const account=persistent?'your wallet on L2':'this run’s account'
+  const owner=a=>!a?account:a.toLowerCase()===state.user.address.toLowerCase()?'your browser account':
+    a.toLowerCase()===state.proxy.address.toLowerCase()?'your older wallet proxy':'this L2 address'
+  const balances=$('#review-balance')
+  balances.replaceChildren()
+  let creditsWallet=false
+  if(persistent){
+    balances.append(node('strong','','Your wallet on L2'),node('code','destination',review.account))
+    for (const token of ['A','B']){
+      const steps=review.steps.filter(s=>s.token===token && s.op!==0)
+      if(!steps.length) continue
+      const start=BigInt(state.account[token.toLowerCase()])
+      // Sending before depositing can use existing funds even when the
+      // closing balance is equal to (or greater than) the opening balance.
+      let end=start,lowest=start
+      for (const step of steps){
+        if (step.op===1) end+=BigInt(step.amount)
+        if (step.op===3 || step.op===4) end-=BigInt(step.amount)
+        if (end<lowest) lowest=end
+      }
+      const row=node('div','')
+      row.append(node('span','mono',format(start,18)+' '+token+' → '+format(end,18)+' '+token))
+      if (lowest<start) row.append(node('b','','Spends '+format(start-lowest,18)+' '+token+' you already hold'+
+        (end>lowest?' before a later deposit':'')))
+      if (end>start){
+        creditsWallet=true
+        row.append(node('span','','Available to your next function'))
+      }else if (end===start) row.append(node('span','','No net change'))
+      balances.append(row)
+    }
+  }
+  show(balances,persistent)
   for (const [index,step] of review.steps.entries()){
     const item=node('li')
     const read=review.reads.find(x=>x.index===index)
     const value=format(read?.value??step.amount,18)+' '+step.token
     const messages=[
       'Get '+value+' from the test faucet.',
-      'Deposit '+value+' into this run’s L2 account.',
+      'Deposit '+value+' into '+account+'.',
       'Expected balance of '+owner(step.to)+' is '+value+'.',
       'Send '+value+' to '+owner(step.to)+'.',
       'Withdraw '+value+' to your Chiado wallet.'
@@ -95,7 +126,7 @@ function reviewContent(review,state) {
   }
   const sources=$('#source-files')
   sources.replaceChildren()
-  for (const [label,address] of [['Factory',deployment.functions],['Function',review.program],['Call account',review.account],
+  for (const [label,address] of [['Factory',persistent?deployment.accounts:deployment.functions],['Function',review.program],['Call account',review.account],
                                   ['Ledger proxy',deployment.ledgerProxy],['Bridge proxy',deployment.bridgeProxy]]){
     sources.append(node('b','',label),node('code','destination',address))
   }
@@ -103,7 +134,7 @@ function reviewContent(review,state) {
     sources.append(node('h3','',name),node('pre','',content))
   $('#function-source').open=false
   const paysBrowser=review.steps.some(s=>s.op===3 && s.to?.toLowerCase()===state.user.address.toLowerCase())
-  const paysProxy=review.steps.some(s=>s.op===3 && s.to?.toLowerCase()===state.proxy.address.toLowerCase())
+  const paysProxy=creditsWallet || review.steps.some(s=>s.op===3 && s.to?.toLowerCase()===state.proxy.address.toLowerCase())
   $('#function-authorization').textContent=(deployment.localTest?'Local test. Public verification is off. ':
     'Your wallet pays test gas and sends 0 xDAI. Your code, comments and addresses will be public on Sourcify. ')+
     (paysBrowser?'Only this browser’s ML-DSA key can spend its share. Clearing site data can lock you out. ':'')+
@@ -130,7 +161,7 @@ export function setupBuilder(live,perform) {
   const defaultTip=$('#code-tip').textContent
   let page,state,busy,review,example,compiling=false
   function exampleReceipt(){
-    const recorded=state?.batches.find(b=>b.functionAccount && b.post===receipts[example || 'send'])
+    const recorded=state?.batches.find(b=>b.functionAccount && b.post===demos[example || 'send'])
     const batch=recorded || (!example && state?.batches.findLast(b=>b.functionAccount))
     show(demo,Boolean(batch))
     if(batch){
@@ -154,7 +185,7 @@ export function setupBuilder(live,perform) {
     }
     example=Object.keys(examples).find(name=>functionSource(code.value)===examples[name])
     exampleReceipt()
-    $('#code-tip').textContent=guides[example]?.result || (editor.hasCode()?'Up to eight calls. Send or withdraw everything you mint.':defaultTip)
+    $('#code-tip').textContent=guides[example]?.result || (editor.hasCode()?'Up to eight calls. Deposits stay available across runs.':defaultTip)
     show($('#active-guide'),Boolean(example))
     if (example) $('#active-guide').href='#guide/'+example
     for(const el of $$('[data-example]')) el.setAttribute('aria-pressed',String(example===el.dataset.example))
@@ -216,7 +247,7 @@ export function setupBuilder(live,perform) {
     if(changed) return report('The review is out of date. Try again.',true)
     report('')
     show(receipt,false)
-    perform('solidity',1n,intent)
+    perform(intent.kind,1n,intent)
   }
   function render(next){
     const changed=next.state?.user?.address!==state?.user?.address
@@ -239,7 +270,8 @@ export function setupBuilder(live,perform) {
       'The proxy had less than 1 A. The second read confirmed the ML-DSA balance covered the difference.'))
     for (const row of batch.balances.filter(r=>r.before!==r.settled)){
       const owner=row.address===data.user.address.toLowerCase()?'Your ML-DSA account':
-        row.address===data.proxy.address.toLowerCase()?'Your wallet proxy':row.address
+        row.address===data.account?.address.toLowerCase()?'Your wallet':
+        row.address===data.proxy.address.toLowerCase()?'Your older proxy':row.address
       const token=row.token===deployment.tokenA.toLowerCase()?' A':' B'
       receipt.append(node('p','',owner+' on L2 · '+format(row.before,18)+token+' → '+format(row.settled,18)+token))
     }
@@ -250,7 +282,8 @@ export function setupBuilder(live,perform) {
     const checkedSource=async()=>{
       // Only restore or publish saved text if it still compiles to the code
       // reviewed by this wallet and confirmed in the Chiado receipt.
-      const compiled=transfer?.compiled??await compileFunction(data.receipt.submittedSource,deployment,data)
+      const compiled=transfer?.compiled??await compileFunction(data.receipt.submittedSource,deployment,
+        batch.persistent?data:{...data,account:null})
       await live.checkSource(batch,compiled)
       if (!transfer && !compiling && editor.pristine() && !receipt.hidden && receipt.contains(head)) {
         replace(compiled.text,true)
@@ -260,8 +293,9 @@ export function setupBuilder(live,perform) {
     if(!deployment.localTest) {
       links.append(external('Contract ↗',explorer(batch.program)),verify,account)
       verification(batch,batch.program,'Function',verify,checkedSource)
-      verification(batch,batch.functionAccount,'Account',account,async()=>{
-        const result=await fetch('./function-account.json',{redirect:'error'})
+      const first=data.batches.find(b=>b.functionAccount===batch.functionAccount)
+      verification(first || batch,batch.functionAccount,'Account',account,async()=>{
+        const result=await fetch(batch.persistent?'./persistent-account.json':'./function-account.json',{redirect:'error'})
         if (!result.ok) throw new Error('Account source unavailable.')
         return result.json()
       })
@@ -278,4 +312,74 @@ export function setupBuilder(live,perform) {
     replace(examples[name])
   }
   return {render,settled,load}
+}
+
+// Offer the original router only for balances still held at the old address.
+// The move has a fixed destination, its own review and one wallet prompt.
+export function setupMove(live,perform) {
+  const panel=$('#legacy-account'),dialog=$('#move-dialog'),error=$('#move-error')
+  const result=$('#move-result')
+  const tokens=['A','B']
+  let state,busy,review,checking=false
+  const label=(n,t)=>format(n,18)+' '+t
+  const stale=()=>!review || live.pending || busy || live.wallet?.toLowerCase()!==review.owner?.toLowerCase() ||
+    state?.root!==review.root || state?.account?.address!==review.to || state?.proxy?.address!==review.user
+  function render(next,working){
+    const changed=state?.proxy?.address!==next?.proxy?.address
+    state=next
+    busy=working
+    if(changed){
+      error.textContent=result.textContent=$('#legacy-id').textContent=$('#legacy-balance').textContent=''
+      $('#legacy-history').removeAttribute('href')
+      show(result,false)
+    }
+    if(dialog.open && stale()) dialog.close()
+    const old=state?.proxy
+    const hasBalance=Boolean(old && state?.account && (BigInt(old.a) || BigInt(old.b)))
+    show(panel,hasBalance)
+    if(!hasBalance) return
+    $('#legacy-id').textContent=old.address
+    $('#legacy-balance').textContent=label(old.a,'A')+' · '+label(old.b,'B')
+    $('#legacy-history').href='#explorer/address/'+old.address
+    for(const token of tokens){
+      const key=token.toLowerCase(),button=$('#move-'+key)
+      const held=BigInt(old[key]),n=held>10n**24n?10n**24n:held
+      show(button,Boolean(n))
+      button.disabled=Boolean(checking || working || state.readOnly || live.pending)
+      button.textContent='Review move of '+label(n,token)
+      button.onclick=async()=>{
+        if (button.disabled) return
+        checking=true
+        error.textContent=''
+        render(state,busy)
+        try{
+          review=await live.reviewMove(n,token)
+          if(stale()) throw new Error('Review changed. Please try again.')
+          $('#move-summary').textContent='Move '+label(n,token)+' into your wallet account on MinEEZ. Its balance will go from '+
+            label(state.account[key],token)+' to '+label(BigInt(state.account[key])+n,token)+'.'
+          const addresses=$('#move-addresses')
+          addresses.replaceChildren()
+          for (const [k,v] of [['Older L2 proxy',review.user],['Your new L2 account',review.to],['Chiado wallet',review.owner]])
+            addresses.append(node('dt','',k),node('dd','',v))
+          dialog.showModal()
+        }catch(e){error.textContent=e.message}
+        finally{checking=false;render(state,busy)}
+      }
+    }
+  }
+  dialog.onclose=()=>{review=null}
+  $('#move-confirm').onclick=()=>{
+    const tx=review,invalid=stale()
+    dialog.close()
+    if(invalid){error.textContent='Wallet or balance changed. Review again.';return}
+    show(result,false)
+    perform('pay',BigInt(tx.amount),tx)
+  }
+  function settled(batch,data){
+    const dest=batch.entries[0].steps[0].call.args[1]
+    result.replaceChildren(node('strong','',dest===data.account?.address.toLowerCase()?'Moved to your wallet on L2. ':'Payment settled. '),txLink(batch))
+    show(result,true)
+    result.scrollIntoView({block:'nearest'})
+  }
+  return {render,settled}
 }

@@ -26,7 +26,7 @@ def prepare(work, anvil):
     dist.mkdir()
     for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs", "transfer.mjs",
                  "builder.mjs", "native.mjs", "editor.mjs", "prism-editor.mjs", "prism-editor.css",
-                 "solidity.mjs", "compiler.js", "verification.mjs", "function-account.json",
+                 "solidity.mjs", "compiler.js", "verification.mjs", "function-account.json", "persistent-account.json",
                  "wallet.mjs", "guides.mjs", "ui.mjs", "architecture.mjs", "stf.mjs", "rollup.mjs", "explorer.mjs", "receipt.mjs", "styles.css"]:
         shutil.copyfile(ROOT / "web/dist" / path, dist / path)
     capture = None
@@ -58,6 +58,8 @@ def prepare(work, anvil):
         d = json.loads((ROOT / "contracts/deployments/chiado.json").read_text())
         d.pop("payments",None)
         d.pop("accountInitCodeHash",None)
+        d.pop("accounts",None)
+        d.pop("persistentAccountInitCodeHash",None)
         d["proofSigner"] = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
     (dist / "deployment.mjs").write_text("export default " + json.dumps(d))
     (work / "web/worker/rpc.mjs").write_text(

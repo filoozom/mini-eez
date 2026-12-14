@@ -88,8 +88,8 @@
         <section class="signatures" aria-labelledby="who-signs">
           <h3 id="who-signs">Who signs what?</h3>
           <div class="signers">
-            <div><span class="micro">Browser · ML-DSA</span><h4>Future L2 transfers</h4>
-              <p>The browser key controls its own L2 balance. Receiving tokens needs no signature from that key. The key can later authorize a transfer within L2.</p></div>
+            <div><span class="micro">Browser · ML-DSA</span><h4>Signed L2 functions</h4>
+              <p>The browser key controls its own L2 balance. Receiving tokens needs no signature from that key. It can authorize a transfer on L2 or call Chiado through its proxy.</p></div>
             <div><span class="micro">Attester · ECDSA</span><h4>The L2 batch</h4>
               <p>A test server checks the prepared calls and signs the result. EEZ trusts this signer on Chiado. This deployment has no zero-knowledge proof.</p></div>
             <div><span class="micro">Wallet · Ethereum</span><h4>The Chiado transaction</h4>
@@ -178,7 +178,7 @@
         <details>
           <summary>Which way does a proxy work?</summary>
           <p>A proxy lets an account on one layer act on the other. The difference is where the tokens sit and who signs the next payment.</p>
-          <p><strong>Chiado wallet → L2 proxy.</strong> The wallet controls an L2 balance through the payment router. Sending to that proxy is an L2 transfer. The vault keeps the tokens on Chiado.</p>
+          <p><strong>Chiado wallet → L2 proxy.</strong> Your Chiado wallet controls a reusable L2 balance. Every spend from this address starts with a call from your wallet on Chiado. Sending to that proxy is an L2 transfer. The vault keeps the tokens on Chiado.</p>
           <p><strong>ML-DSA key → L1 proxy.</strong> Withdrawing to the key’s EEZ proxy moves actual ERC-20 tokens out of the vault. The proxy holds them on Chiado and takes instructions from the L2 key.</p>
           <p id="proxy-round-trip"></p>
         </details>
@@ -301,7 +301,7 @@
                 <label for="native-recipient">Send to</label>
                 <select id="native-recipient">
                   <option value="self">My Chiado wallet on L2</option>
-                  <option value="account">Another ML-DSA account</option>
+                  <option value="account">Another L2 address (such as ML-DSA)</option>
                   <option value="wallet">Another Chiado wallet on L2</option>
                 </select>
                 <input type="text" id="native-to" aria-label="Recipient address" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" hidden>
@@ -341,15 +341,27 @@
               <p id="key-result" role="status"></p>
             </div>
             <div class="account">
-              <div class="row"><h2>Wallet proxy</h2><b id="proxy-balance"></b></div>
+              <div class="row"><h2>My Chiado wallet on L2</h2><b id="proxy-balance"></b></div>
               <code id="proxy-id"></code>
               <div class="actions">
                 <button type="button" class="text" id="copy-proxy">Copy address</button>
                 <a class="text" id="proxy-history">History →</a>
               </div>
-              <p>Your Chiado wallet controls this L2 balance across browsers. Each spend requires a cross-chain call from L1.</p>
+              <p>This is your wallet’s L2 proxy. It keeps its balance across browsers and runs. Spending it requires a Chiado transaction. In your Solidity function this address is <code>msg.sender</code>.</p>
             </div>
           </div>
+          <div class="account" id="legacy-account" hidden>
+            <div class="row"><h2>Older wallet proxy</h2><b id="legacy-balance"></b></div>
+            <code id="legacy-id"></code>
+            <p>This older address can only use the original payment router. Leave the tokens here or move them to your wallet’s new L2 account to spend them in Solidity. Both balances stay on MinEEZ.</p>
+            <div class="actions">
+              <button type="button" class="button small light" id="move-a">Move A</button>
+              <button type="button" class="button small light" id="move-b">Move B</button>
+              <a class="text" id="legacy-history">History →</a>
+            </div>
+            <p id="move-error" role="alert"></p>
+          </div>
+          <div id="move-result" role="status" hidden></div>
           <div class="account" id="custody-account" hidden>
             <div class="row"><h2>Chiado proxy of the ML-DSA account</h2><b id="custody-balance"></b></div>
             <code id="custody-id"></code>
@@ -372,9 +384,9 @@
               <dl>
                 <dt>A, B</dt><dd>Test tokens on Chiado and MinEEZ</dd>
                 <dt>ONE</dt><dd>One token, or 10¹⁸ base units</dd>
-                <dt>msg.sender</dt><dd>The temporary account created for this run</dd>
+                <dt>msg.sender</dt><dd>Your wallet’s reusable L2 account. This is the caller of your function on Chiado.</dd>
                 <dt>browser</dt><dd>Your browser’s ML-DSA address on L2</dd>
-                <dt>walletProxy</dt><dd>The L2 address controlled by your Chiado wallet</dd>
+                <dt>walletProxy</dt><dd>The same account as msg.sender, for balance reads. Deposits already credit this address.</dd>
               </dl>
               <button type="button" class="text" id="see-interfaces">View L2 interfaces ↓</button>
             </div>
@@ -386,7 +398,7 @@
           <div class="interface-grid">
             <div>
               <div class="row"><h3>Ledger</h3><button type="button" id="copy-ledger" class="text">Copy</button></div>
-              <p>Use <code>l2</code> to read balances and send tokens. Transfers debit this run’s account.</p>
+              <p>Use <code>l2</code> to read balances and send tokens. Transfers debit your wallet’s reusable L2 account.</p>
               <pre><code id="ledger-interface"></code></pre>
               <div id="ledger-location"></div>
             </div>
@@ -401,14 +413,16 @@
         <details id="function-how">
           <summary>What happens when I run it?</summary>
           <p>Check code compiles in this browser without a wallet. Review runs the code against the latest replayed L2 state. No transaction is sent until you approve it in your wallet.</p>
-          <p>The test attester checks and signs your batch. Your wallet pays Chiado gas. In one transaction the factory deploys your function and its temporary account, posts the batch to EEZ and runs the function. Every call must match the prepared result. A failure reverts the entire transaction.</p>
+          <p>The test attester checks and signs your batch. Your wallet pays Chiado gas. The factory deploys your wallet’s account on its first run and reuses it from then on. In one transaction it deploys a new function, posts the batch to EEZ and runs the function from that account. Every call must match the prepared result. A failure reverts the entire transaction.</p>
           <p>A successful run adds a batch even if it only reads balances. Explorer shows the Chiado receipt, each L2 result and the state root before and after. <a class="text" href="#stf/check">See how the state transition function handles a read →</a></p>
-          <p>Use at most eight calls and only test tokens A and B. Deposit everything you mint, then send or withdraw the entire deposit. The limit is 1,000,000 tokens per call. Your code and comments become public. Builder cannot spend existing balances or call arbitrary contracts.</p>
+          <p>Use at most eight calls and only test tokens A and B. Deposit everything you mint. Any amount you leave in your wallet’s L2 account is available next time. The limit is 1,000,000 tokens per call. Your code and comments become public. Solidity can’t spend the browser key’s balance or call arbitrary contracts through this editor.</p>
         </details>
         <details id="account-guide">
-          <summary>ML-DSA account or wallet proxy?</summary>
-          <p>Both hold tokens on L2. An <a class="text" href="#guide/send">ML-DSA account</a> can authorize an L2 transfer without a Chiado wallet call. A publisher still posts the batch to settle it. The key stays in this browser and cannot be recovered from your wallet.</p>
-          <p>Your <a class="text" href="#guide/proxy">wallet proxy</a> follows your Chiado wallet across browsers. Spending from it always needs an L1 transaction through EEZ. A <a class="text" href="#guide/withdraw">withdrawal</a> instead gives you an actual token on Chiado.</p>
+          <summary>Which account can my code spend from?</summary>
+          <p><strong>Solidity can spend from your Chiado wallet’s L2 account.</strong> Each run deploys new code, but the account calling it stays the same. You keep using your existing wallet, even in another browser. Every spend requires a Chiado transaction. The function can only make the calls you reviewed during that run.</p>
+          <p>Try <a class="text" href="#guide/proxy">keeping 1 A on L2</a>. A second function can <a class="text" href="#guide/spend">send 0.5 A</a> to your browser account. A third can <a class="text" href="#guide/redeem">withdraw the other 0.5 A</a> as real test tokens on Chiado. Only the first function needs a deposit.</p>
+          <p>Your code can read the <a class="text" href="#guide/send">ML-DSA account</a> and pay it. Only its browser key can spend that balance. Choose <a class="text" href="#builder/l2/transfer">MinEEZ · L2</a> to sign a transfer. A publisher still posts the batch to settle it. Your Chiado wallet cannot recover this key.</p>
+          <p>Have an older wallet proxy? It only accepts payments through the original router. If it holds tokens, you can review a move to your reusable account. Both addresses are on L2. You decide whether to move anything.</p>
         </details>
       </section>
       <div class="builder-network row">
@@ -446,6 +460,13 @@
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>
+  <dialog id="move-dialog" aria-labelledby="move-title">
+    <div class="row"><h2 id="move-title">Move an older balance</h2><button class="close" aria-label="Close dialog">×</button></div>
+    <p id="move-summary"></p>
+    <dl id="move-addresses"></dl>
+    <p>Your Chiado wallet authorizes one L2 transfer through the original payment router and pays test gas. The tokens stay in the vault. The browser key has no role in this payment.</p>
+    <div class="actions"><button type="button" class="button light cancel">Cancel</button><button type="button" class="button primary" id="move-confirm">Continue to wallet</button></div>
+  </dialog>
   <dialog id="native-dialog" aria-labelledby="native-dialog-title">
     <div class="row"><h2 id="native-dialog-title">Review your L2 transaction</h2><button class="close" aria-label="Close dialog">×</button></div>
     <p id="native-review-summary"></p>
@@ -464,6 +485,7 @@
   <dialog id="function-review" aria-labelledby="function-review-title">
     <div class="row"><h2 id="function-review-title">Review your function</h2><button class="close" aria-label="Close dialog">×</button></div>
     <p id="review-count"></p>
+    <div id="review-balance"></div>
     <ol id="review-calls"></ol>
     <details id="function-source">
       <summary>Full Solidity source and addresses</summary>

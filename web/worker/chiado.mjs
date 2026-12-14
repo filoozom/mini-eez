@@ -59,6 +59,8 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
     throw new Error('wrong chain')
   const view = (to,data) => ['eth_call',[{to,data},{blockHash:head.hash}]]
   const isSwap = ['swap','demo'].includes(intent?.kind)
+  // Historical receipts can predate the introduction of reusable accounts.
+  const accounts = d.accounts && wallet && Number(head.number)>=(d.accountsBlock || 0)
   const [row, signer, r0, r1, va, vb, app, ...extras] = await rpc([
     view(d.eez,'0xef678d27' + word(d.rollupId)),
     view(d.proofSystem,'0x238ac933'),
@@ -66,9 +68,12 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
     view(d.tokenA,'0x70a08231'+word(d.vault)),view(d.tokenB,'0x70a08231'+word(d.vault)),
     view(d.gateway,'0xc995055d'+word(wallet || 0)),
     ...(d.payments ? [view(d.payments,'0x7ce38c39'+word(wallet || 0))] : []),
+    ...(accounts ? [view(d.accounts,'0x7ce38c39'+word(wallet))] : []),
     ...(isSwap ? [view(d.amm,'0xca706bcf'+word(d.tokenA)+word(intent.amount))] : [])
   ])
   const proxy = d.payments ? extras.shift() : null
+  const account = accounts ? extras.shift() : null
+  if(accounts && !hash(account)) throw new Error('Builder account unavailable at this block')
   const quoted = isSwap ? extras.shift() : null
   if (!/^0x[0-9a-f]{192}$/i.test(row) || BigInt('0x'+row.slice(2,66)) !== BigInt(d.rollupManager) ||
       ![signer,r0,r1,va,vb,app].every(hash) || (d.payments && !hash(proxy)) || BigInt(signer) !== BigInt(d.proofSigner))
@@ -79,15 +84,17 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
     pool:{address:d.amm,a:String(BigInt(a)),b:String(BigInt(b))},held:{A:String(BigInt(va)),B:String(BigInt(vb))},
     wallet:wallet || null,demo:wallet ? '0x'+app.slice(-40) : null,
     proxy:d.payments && wallet ? '0x'+proxy.slice(-40) : null,
+    account:account ? '0x'+account.slice(-40) : null,
     quote:isSwap ? String(BigInt(quoted)) : null
   }
   if (!intent) {
     const ranges = []
-    const gateways = [d.gateway,d.payments,d.builder,d.functions].filter(Boolean)
+    const gateways = [d.gateway,d.payments,d.builder,d.functions,d.accounts].filter(Boolean)
     const factories = new Map()
     if (d.builder) factories.set(d.builder.toLowerCase(),executed)
     if (d.functions) factories.set(d.functions.toLowerCase(),functionExecuted)
-    const topics = factories.size ? [topic,...factories.values()] : topic
+    if (d.accounts) factories.set(d.accounts.toLowerCase(),functionExecuted)
+    const topics = factories.size ? [topic,...new Set(factories.values())] : topic
     for (let from = Number(d.registrationBlock); from <= data.l1Block; from += 5000) {
       const to = Math.min(from + 4999,data.l1Block)
       const blocks = {fromBlock:quantity(from),toBlock:quantity(to)}
@@ -135,7 +142,7 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
 // The browser binds the returned logs to the batch it replayed separately.
 async function batchReceipt(rpc,d,id) {
   const [chain,receipt]=await rpc([['eth_chainId',[]],['eth_getTransactionReceipt',[id]]])
-  const gateways=[d.gateway,d.payments,d.builder,d.functions].filter(Boolean).map(s=>s.toLowerCase())
+  const gateways=[d.gateway,d.payments,d.builder,d.functions,d.accounts].filter(Boolean).map(s=>s.toLowerCase())
   if(Number(chain)!==10200 || d.chainId!==10200) throw new Error('Wrong chain.')
   if(receipt.transactionHash!==id || Number(receipt.status)!==1 || !Array.isArray(receipt.logs) ||
      !receipt.logs.some(l=>l.topics[0]===topic && gateways.includes(l.address.toLowerCase()) && !l.removed))
@@ -214,16 +221,17 @@ export async function handle(request, deployment, rpc, sign) {
     let body
     try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
     const {witness,intent} = body || {}
-    const program = ['builder','solidity'].includes(intent?.kind)
+    const program = ['builder','solidity','persistent'].includes(intent?.kind)
     if (!wallet || !addr(intent?.user) || (!program && !decimal(intent.amount)) ||
-        !['deposit','fund','swap','demo','transfer','pay','topup','builder','solidity','release','return','withdraw'].includes(intent?.kind) || typeof witness !== 'string' ||
+        (!program && !['deposit','fund','swap','demo','transfer','pay','topup','release','return','withdraw'].includes(intent?.kind)) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
     if(intent.kind==='withdraw' && (!addr(intent.to) || intent.to.toLowerCase()!==wallet.toLowerCase() ||
         !['A','B'].includes(intent.token))) return reply({error:'Withdraw only to your connected wallet.'},400)
     if (program && (intent.user.toLowerCase()!==wallet.toLowerCase() || !hash(intent.nonce) ||
         !Array.isArray(intent.steps) || !intent.steps.length || intent.steps.length>8 ||
-        (intent.kind==='solidity' ? !deployment.functions || !hash(intent.creationHash) : !deployment.builder)))
+        (intent.kind==='builder' ? !deployment.builder :
+          !hash(intent.creationHash) || !(intent.kind==='persistent'?deployment.accounts:deployment.functions))))
       return reply({error:'Invalid contract or calls.'},400)
     if (['pay','topup'].includes(intent.kind) && (!deployment.payments || (intent.kind === 'topup' && !addr(intent.second))))
       return reply({error:'Invalid wallet payment.'},400)

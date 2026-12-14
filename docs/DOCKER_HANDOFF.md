@@ -1,7 +1,7 @@
 # MinEEZ on Chiado
 
 Start with the **keyless stack**. It serves the architecture walkthrough,
-the Solidity editor and a read-only explorer for Chiado rollup 5. Only enable signing on a
+the Solidity editor, native L2 functions and a read-only explorer for Chiado rollup 5. Only enable signing on a
 host authorized to hold the registered test attester. **Never request or mount the
 deployment key, a browser wallet seed, the repository SSH key or a project `.env`.**
 
@@ -168,7 +168,7 @@ Check `readOnly`. Open [Builder](https://mineez.gcd.ovh/#builder) and
 `GET /api/attester` and `POST /api/attest`. Preserve same-origin behavior for all four.
 The ML-DSA key lives in local site storage. The same wallet on localhost and the
 public domain sees different browser accounts. Clearing storage loses access.
-The wallet proxy follows the Chiado wallet across browsers.
+The reusable account follows the Chiado wallet across browsers. Each run uses a new Solidity contract. Tokens at the original wallet proxy stay there until the owner uses the original router to spend them or confirms the move in Builder.
 
 ## Update an existing signed installation
 
@@ -176,7 +176,7 @@ Use the same Compose project, public origin and attester file as the running sta
 The [signing setup](#enable-signing-only-on-an-authorized-host) defines `mini_signed`.
 From a clean checkout of `main`, review the incoming changes and rebuild the website,
 API and signer together. A restart by itself reuses the old images. Rollup 5
-also accepts transactions from the [Solidity factory](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272).
+also accepts transactions from the [reusable account factory](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0).
 Older builds miss its events and can stop with a root mismatch when a function
 changes L2 state. Update any native followers to the same code and manifest.
 
@@ -197,13 +197,11 @@ with your saved address and choose **Check key**. A keyless host supports these 
 The contracts are already deployed. Keep the existing signer, rollup, browser data
 and same-origin API. No public L2 RPC is required.
 
-Open [the transfer example](https://mineez.gcd.ovh/#guide/send), then **See this run on Chiado**.
-Expect the L1 receipt for block 24,466,763 and three matching L2 entries. In
-[the split example](https://mineez.gcd.ovh/#guide/split), look for five entries
-and two different recipients. These checks use no gas. The [full guide](BUILDER.md)
-explains all five runs. From a checkout with Node 22+, `node web/check-examples.mjs --sourcify`
-recompiles the published functions and checks both spending paths against finalized
-Chiado data. This runs outside Docker. Keep the existing container egress limits.
+Open [Keep A on L2](https://mineez.gcd.ovh/#guide/proxy), then [Spend existing A](https://mineez.gcd.ovh/#guide/spend).
+These use the same wallet account across two Solidity contracts. [Builder](BUILDER.md)
+explains all seven examples. Choose **MinEEZ · L2** to inspect the [five signed functions](NATIVE.md).
+Viewing guides, opening Explorer or checking code costs no gas. An L2 signature is
+an authorization to move test tokens. Leave signing out of health checks.
 
 ## Before exposing the site
 

@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {compile,standard} from './test-compiler.mjs'
 import {runtime} from './dist/runtime.mjs'
-import {template,starterBody,examples,ledger,bridge,compilerVersion,signature,bodyOf,functionSource} from './dist/solidity.mjs'
+import {template,starterBody,examples as current,ledger,bridge,compilerVersion,signature,bodyOf,functionSource} from './dist/solidity.mjs'
+import {examples} from './legacy-examples.mjs'
 import {unit} from './dist/ui.mjs'
 import deployment from './dist/deployment.mjs'
 
@@ -17,9 +18,12 @@ const secret='0x'+'1'.padStart(64,'0'), seed='0x'+'ac'.repeat(32)
 const wallet='0x'+'44'.repeat(20), nonce='0x'+'22'.repeat(32)
 const snapshot={l1Block:d.registrationBlock,blockHash:'0x'+'23'.repeat(32),root:d.initialRoot,logs:[],demo:null,
   held:{A:'0',B:'0'},wallet}
-run({action:'live',seed,deployment:d,snapshot:{...snapshot,wallet:null}})
+const old={...d}
+delete old.accounts
+delete old.persistentAccountInitCodeHash
+run({action:'live',seed,deployment:old,snapshot:{...snapshot,wallet:null}})
 snapshot.proxy=run({action:'walletAccount',owner:wallet}).to
-const state=run({action:'live',seed,deployment:d,snapshot})
+const state=run({action:'live',seed,deployment:old,snapshot})
 const discover=({creation,runtime})=>run({action:'discoverFunction',creation,runtime,wallet,nonce})
 const build=text=>compile(text,d,state)
 const invoke=body=>discover(build(template.replace('// Write code here',body)))
@@ -104,3 +108,55 @@ assert.equal(run({action:'codeHash',code:'0x'+compiled.bytecode.object}),d.funct
 assert.equal(createHash('sha256').update(Buffer.from(compiled.deployedBytecode.object,'hex')).digest('hex'),
   d.functionAccountCodeSha256)
 console.log('PASS  Solidity source, real compiler, branching EVM calls, token budgets, proof binding and account bytecode')
+
+const reusable=JSON.parse(read('dist/persistent-account.json'))
+assert.equal(reusable.compilerVersion,compilerVersion)
+for (const [path,{content}] of Object.entries(reusable.stdJsonInput.sources))
+  assert.equal(content,read('../contracts/'+path).toString())
+const active=standard(reusable.stdJsonInput).contracts['src/MiniAccount.sol'].MiniAccount.evm
+assert.equal(run({action:'codeHash',code:'0x'+active.bytecode.object}),d.persistentAccountInitCodeHash)
+assert.equal(createHash('sha256').update(Buffer.from(active.deployedBytecode.object,'hex')).digest('hex'),
+  d.persistentAccountCodeSha256)
+const block={...snapshot,l1Block:d.accountsBlock}
+run({action:'live',seed,deployment:d,snapshot:{...block,wallet:null}})
+block.account=run({action:'walletAccount',owner:wallet}).to
+assert.notEqual(block.account,block.proxy)
+assert.throws(()=>run({action:'live',seed,deployment:d,snapshot:{...block,account:block.proxy}}),/account mismatch/)
+const session=run({action:'live',seed,deployment:d,snapshot:block})
+const stable=text=>{
+  const compiled=compile(text,d,session)
+  const {creation,runtime}=compiled
+  const kind='persistent'
+  const {steps,creationHash}=run({action:'discoverFunction',creation,runtime,wallet,nonce,kind})
+  const intent={kind,user:wallet,nonce,steps,creationHash,root:session.root}
+  const review=run({action:'reviewProgram',intent,snapshot:block})
+  assert.equal(review.account,block.account)
+  const {witness}=run({action:'build',intent,snapshot:block})
+  const request={intent,snapshot:block,witness}
+  const result=sign({...request,deployment:d,secret})
+  const finish={action:'finish',...request,...result,creation}
+  const tx=run(finish)
+  assert.equal(tx.to.toLowerCase(),d.accounts.toLowerCase())
+  assert.equal(tx.data.slice(0,10),'0xec2c0c4e')
+  assert.throws(()=>run({...finish,creation:creation+'00'}),/changed/)
+  assert.throws(()=>sign({...request,intent:{...intent,kind:'solidity'},deployment:d,secret}))
+  return {steps,...review}
+}
+for(const text of Object.values(current)) assert.equal(functionSource(bodyOf(text)),text)
+const seen=new Set()
+for(const [name,ops,reads] of [
+  ['send','20123',[0n,unit]], ['proxy','2012',[0n,unit]],
+  ['split','201232',[0n,2n*unit,unit]], ['withdraw','201242',[0n,unit,0n]]
+]){
+  const result=stable(current[name])
+  assert.equal(result.steps.map(s=>s.op).join(''),ops)
+  assert.deepEqual(result.reads.map(r=>BigInt(r.value)),reads)
+  assert(!seen.has(result.program))
+  seen.add(result.program)
+}
+for (const name of ['spend','redeem']) assert.throws(()=>stable(current[name]),/Keep at least 0.5 A/)
+assert.throws(()=>stable(current.check),/Need one A/)
+for(const invalid of ['l1.withdraw(A, ONE);','l2.transfer(A, browser, ONE);'])
+  assert.throws(()=>stable(functionSource('  '+invalid)),/available A/)
+assert.throws(()=>stable(functionSource('  l1.mint(A, ONE);\n  l2.balanceOf(A, msg.sender);')),/Deposit all/)
+console.log('PASS  Reusable account source, deterministic addresses, actual reads, kept deposits and overspend rejection')

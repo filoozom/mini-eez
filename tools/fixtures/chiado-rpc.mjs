@@ -26,6 +26,8 @@ function result({method,params}) {
     capture.logs.flatMap(l=>l.consumed) : capture.logs.flatMap(({consumed,program,...l})=>program?[program,l]:[l])
   if (capture && method==='eth_call' && params[0].data.startsWith('0x70a08231'))
     return '0x'+word(params[0].to===d.tokenA ? capture.held.A : capture.held.B)
+  if (capture && method==='eth_call' && params[0].to===d.accounts && params[0].data.startsWith('0x7ce38c39'))
+    return '0x'+word(capture.account)
   if (method==='eth_call') return '0x'+calls[params[0].data.slice(0,10)]
   throw new Error('Unexpected request')
 }

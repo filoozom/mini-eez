@@ -40,3 +40,4 @@
 !dist/solidity.mjs
 !dist/compiler.js
 !dist/function-account.json
+!dist/persistent-account.json

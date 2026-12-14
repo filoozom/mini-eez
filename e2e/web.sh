@@ -18,7 +18,7 @@ deploy
 (cd "$ROOT/contracts" && DEPLOYMENTS_FILE="$DEP_REL" forge script script/Payments.s.sol:DeployPayments \
   --rpc-url "$L1" --private-key "$K0" --broadcast --slow) >"$WORK/payments.log" 2>&1 ||
     die "payments" "see $WORK/payments.log"
-for factory in Builder Functions; do
+for factory in Builder Functions Accounts; do
   (cd "$ROOT/contracts" && DEPLOYMENTS_FILE="$DEP_REL" forge script "script/$factory.s.sol:Deploy$factory" \
     --rpc-url "$L1" --private-key "$K0" --broadcast --slow) >"$WORK/$factory.log" 2>&1 ||
       die "$factory" "see $WORK/$factory.log"

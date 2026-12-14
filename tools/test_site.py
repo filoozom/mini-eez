@@ -36,7 +36,7 @@ def wallet_test(page, base, capture):
         assert method in ("eth_chainId", "eth_call", "eth_getCode", "eth_sendTransaction", "eth_getTransactionReceipt")
         if method == "eth_sendTransaction":
             tx = req["params"][0]
-            target = {"0xec2c0c4e": "functions", "0x68c2a86f": "gateway"}[tx["data"][:10]]
+            target = {"0xec2c0c4e": "accounts", "0x68c2a86f": "gateway", "0xee0e0134": "payments"}[tx["data"][:10]]
             assert tx["to"].lower() == deployment[target].lower()
             assert tx["from"] == user and tx["value"] == "0x0"
             sends.append(tx["data"][:10])
@@ -94,8 +94,9 @@ def wallet_test(page, base, capture):
                                     "latest"]), 16)
 
     # The same example takes a different branch when the wallet proxy is funded.
-    scenarios = [("send", 3, 1, 0), ("check", 2, 1, 0), ("proxy", 3, 1, 1),
-                 ("check", 1, 1, 1), ("split", 5, 2, 2), ("withdraw", 4, 2, 2)]
+    scenarios = [("send", 4, 1, 0), ("check", 2, 1, 0), ("proxy", 3, 1, 1),
+                 ("check", 1, 1, 1), ("split", 5, 2, 2), ("withdraw", 5, 2, 2),
+                 ("spend", 2, 2.5, 1.5), ("redeem", 2, 2.5, 1), ("send", 4, 3.5, 1)]
     start_b = wallet_b()
     for i, (name, count, a, p) in enumerate(scenarios):
         choose(name, count)
@@ -105,11 +106,13 @@ def wallet_test(page, base, capture):
             expect(review).to_contain_text(who)
             expect(review).to_contain_text("ML-DSA")
         if name in ("proxy", "split"):
-            expect(review).to_contain_text("Send 1 A to your wallet proxy")
+            expect(review).to_contain_text("Available to your next function")
             expect(review).to_contain_text(proxy)
             expect(review).to_contain_text("Spending the proxy balance")
+        if name in ("send", "withdraw"):
+            expect(review).not_to_contain_text("Spending the proxy balance")
         if name == "split":
-            expect(review).to_contain_text("Expected balance of this run’s account is 2 A")
+            expect(review).to_contain_text("Expected balance of your wallet on L2 is 3 A")
             snap(page, capture, "review", full=False)
             page.locator("#function-source > summary").click()
             expect(page.locator("#source-files")).to_contain_text(editor.input_value())
@@ -121,6 +124,11 @@ def wallet_test(page, base, capture):
         if name == "withdraw":
             expect(review).to_contain_text("Withdraw 1 B to your Chiado wallet")
             expect(review).to_contain_text(user)
+        expect(page.locator("#review-balance")).to_contain_text(proxy)
+        if name in ("spend", "redeem"):
+            expect(review).to_contain_text("Spends 0.5 A you already hold")
+            assert "mint" not in editor.input_value()
+            snap(page, capture, "existing-" + name, full=False)
         submitted = editor.input_value()
         page.locator("#deploy-function").click()
         if delay_receipt:
@@ -128,7 +136,7 @@ def wallet_test(page, base, capture):
             pending = page.evaluate("Object.entries(sessionStorage).filter(([k])=>k.startsWith('eez-mini:pending:'))")
             assert len(pending) == 1
             recovered = json.loads(pending[0][1])
-            assert recovered["kind"] == "solidity" and recovered["source"] == wrap(submitted)
+            assert recovered["kind"] == "persistent" and recovered["source"] == wrap(submitted)
             assert len(sends) == i + 1
             page.reload()
             delay_receipt = False
@@ -138,7 +146,7 @@ def wallet_test(page, base, capture):
             expect(page.locator("#account-id")).to_have_text(who)
             expect(page.locator("#identity-origin")).to_contain_text("Saved in this browser")
             page.locator("#check-pending").click()
-            expect(page.locator("#function-receipt")).to_contain_text("Balance reads returned 2 A → 0 A", timeout=25000)
+            expect(page.locator("#function-receipt")).to_contain_text("Balance reads returned 1 A → 3 A → 2 A", timeout=25000)
             expect(editor).to_have_value(submitted, timeout=25000)
         receipt = page.locator("#function-receipt")
         expect(receipt).to_be_visible(timeout=25000)
@@ -168,6 +176,15 @@ def wallet_test(page, base, capture):
         expect(check).to_be_enabled()
         print(f"PASS  Wallet ran {name}, {count} matched entries and one transaction", flush=True)
     assert wallet_b() - start_b == 10**18
+    # A later deposit can hide an earlier spend if the review only compares
+    # the closing balance to the opening balance. Show both before approval.
+    editor.fill("  l2.transfer(A, browser, ONE);\n  l1.mint(A, ONE);\n  l1.deposit(A, ONE);")
+    check.click()
+    expect(review).to_be_visible(timeout=25000)
+    expect(review).to_contain_text("Spends 1 A you already hold before a later deposit")
+    expect(review).to_contain_text("No net change")
+    page.locator("#function-review .cancel").click()
+    assert len(sends) == len(scenarios)
     for target, address in [("browser", who), ("proxy", proxy)]:
         page.locator("#" + target + "-history").click()
         expect(page.locator("#search")).to_have_value(address)
@@ -188,7 +205,7 @@ def wallet_test(page, base, capture):
     assert other.locator("#account-id").inner_text() != who
     expect(other.locator("#proxy-id")).to_have_text(proxy)
     expect(other.locator("#browser-balance")).to_have_text("0 A · 0 B")
-    expect(other.locator("#proxy-balance")).to_have_text("2 A · 0 B")
+    expect(other.locator("#proxy-balance")).to_have_text("1 A · 0 B")
     expect(other.locator("#review-function")).to_be_disabled()
     other.close()
 
@@ -231,8 +248,33 @@ def wallet_test(page, base, capture):
             page.go_back()
             expect(page.locator("#native-lab")).to_be_visible()
         print(f"PASS  Browser reviewed and settled L2 {action}, {count} operations", flush=True)
-    expect(page.locator("#browser-balance")).to_contain_text("1.7 A")
-    expect(page.locator("#proxy-balance")).to_contain_text("2.1 A")
+    expect(page.locator("#browser-balance")).to_contain_text("3.2 A")
+    expect(page.locator("#proxy-balance")).to_contain_text("1.1 A")
+    # Fund the older router address explicitly, then approve an optional move.
+    # This never touches any account outside the disposable chain.
+    old = "0x" + rpc("eth_call", [{"to": deployment["payments"], "data": "0x7ce38c39"+user[2:].zfill(64)}, "latest"])[-40:]
+    expect(page.locator("#legacy-account")).to_be_hidden()
+    page.locator("#native-recipient").select_option("account")
+    page.locator("#native-to").fill(old)
+    page.locator("#native-review").click()
+    expect(native).to_be_visible(timeout=25000)
+    page.locator("#native-submit").click()
+    expect(page.locator("#legacy-account")).to_be_visible(timeout=25000)
+    expect(page.locator("#legacy-balance")).to_have_text("0.1 A · 0 B")
+    expect(page.locator("#move-b")).to_be_hidden()
+    page.locator("#move-a").click()
+    expect(page.locator("#move-dialog")).to_contain_text("1.1 A to 1.2 A")
+    expect(page.locator("#move-dialog")).to_contain_text(proxy)
+    snap(page, capture, "move-review", full=False)
+    page.locator("#move-dialog .cancel").click()
+    assert sends[-1] == "0x68c2a86f"
+    page.locator("#move-a").click()
+    page.locator("#move-confirm").click()
+    expect(page.locator("#move-result")).to_contain_text("Moved to your wallet", timeout=25000)
+    expect(page.locator("#legacy-account")).to_be_hidden()
+    expect(page.locator("#proxy-balance")).to_have_text("1.2 A · 0 B")
+    assert sends[-1] == "0xee0e0134"
+    print("PASS  Explicit older-proxy move, cancel before confirmation and one payment", flush=True)
     page.locator("#start-l1").click()
 
     page.evaluate("window.walletEvents.accountsChanged([])")
@@ -240,7 +282,7 @@ def wallet_test(page, base, capture):
     expect(page.locator("#identity")).to_be_hidden()
     page.locator("#wallet").click()
     expect(page.locator("#account-id")).to_have_text(who)
-    choose("send", 3)
+    choose("send", 4)
     # Deleting a key from a sibling tab must invalidate an open review.
     sibling = page.context.new_page()
     sibling.goto(base)
@@ -249,7 +291,7 @@ def wallet_test(page, base, capture):
     expect(page.locator("#key-result")).to_contain_text("missing")
     expect(page.locator("#identity-origin")).to_contain_text("Key unavailable")
     expect(check).to_be_disabled()
-    assert len(sends) == len(scenarios) + len(operations) and page.evaluate("localStorage.length") == 0
+    assert len(sends) == len(scenarios) + len(operations) + 2 and page.evaluate("localStorage.length") == 0
     sibling.close()
     page.locator("#wallet").click()
     expect(page.locator("#identity")).to_be_hidden()
@@ -430,8 +472,8 @@ def exercise(page, base, capture, mode):
     page.evaluate("document.fonts.ready")
     expect(page.locator("nav a[href='https://github.com/filoozom/mini-eez']")).to_have_count(1)
     expect(page.locator("a[href='#swap'], a[href='#transfer'], a[href='#multicall'], a[href='#layers']")).to_have_count(0)
-    expect(page.locator(".step")).to_have_count(5)
-    for i, method in enumerate(["postAndVerifyBatch", "l1.mint", "l1.deposit", "l2.balanceOf", "l2.transfer"]):
+    expect(page.locator(".step")).to_have_count(6)
+    for i, method in enumerate(["postAndVerifyBatch", "l2.balanceOf", "l1.mint", "l1.deposit", "l2.balanceOf", "l2.transfer"]):
         expect(page.locator("#step-code")).to_contain_text(method)
         page.locator("#step-advance").click()
     snap(page, capture, "home")
@@ -461,15 +503,15 @@ def exercise(page, base, capture, mode):
     snap(page, capture, "native-swap")
     page.locator("#start-l1").click()
     expect(code).to_have_value(STARTER)
-    expect(page.locator("[data-example]")).to_have_count(5)
-    for name in ("send", "proxy", "split", "withdraw", "check"):
+    expect(page.locator("[data-example]")).to_have_count(7)
+    for name in ("send", "proxy", "spend", "redeem", "split", "withdraw", "check"):
         page.locator(f"[data-example={name}]").click()
         body = code.input_value()
         assert "executeCrossChain" not in body
         if name in ("send", "proxy"):
             assert "l1.mint(A, ONE)" in body and "l1.deposit(A, ONE)" in body
             assert "l2.balanceOf(A, msg.sender)" in body
-            assert ("browser" if name == "send" else "walletProxy") in body
+            assert ("browser" if name == "send" else "start + ONE") in body
         if name == "split":
             snap(page, capture, "split")
         current_link = page.locator("#function-demo").get_attribute("href")
@@ -641,7 +683,7 @@ def main():
             if args.anvil and width == 1440:
                 wallet_test(page, base, args.capture)
             assert not errors, errors
-            print(f"PASS  {width}px · STF, Solidity editor, five guides, L1/L2 explorer and export", flush=True)
+            print(f"PASS  {width}px · STF, Solidity editor, seven guides, L1/L2 explorer and export", flush=True)
             context.close()
         browser.close()
 

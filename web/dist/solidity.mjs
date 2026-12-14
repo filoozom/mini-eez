@@ -24,36 +24,47 @@ export const examples={
   }
 }`,
   send:`function executeCrossChain() {
+  uint256 start = l2.balanceOf(A, msg.sender);
   l1.mint(A, ONE);
   l1.deposit(A, ONE);
 
-  uint256 n = l2.balanceOf(A, msg.sender);
-  require(l2.transfer(A, browser, n));
+  uint256 added = l2.balanceOf(A, msg.sender) - start;
+  require(l2.transfer(A, browser, added));
 }`,
   proxy:`function executeCrossChain() {
+  uint256 start = l2.balanceOf(A, msg.sender);
   l1.mint(A, ONE);
   l1.deposit(A, ONE);
 
-  uint256 n = l2.balanceOf(A, msg.sender);
-  require(l2.transfer(A, walletProxy, n));
+  require(l2.balanceOf(A, msg.sender) == start + ONE);
 }`,
   split:`function executeCrossChain() {
+  uint256 start = l2.balanceOf(A, msg.sender);
   l1.mint(A, 2 * ONE);
   l1.deposit(A, 2 * ONE);
 
-  uint256 n = l2.balanceOf(A, msg.sender);
-  l2.transfer(A, browser, n / 2);
-  l2.transfer(A, walletProxy, n - n / 2);
-  require(l2.balanceOf(A, msg.sender) == 0);
+  uint256 added = l2.balanceOf(A, msg.sender) - start;
+  require(l2.transfer(A, browser, added / 2));
+  require(l2.balanceOf(A, msg.sender) == start + ONE);
 }`,
   withdraw:`function executeCrossChain() {
+  uint256 start = l2.balanceOf(B, msg.sender);
   l1.mint(B, ONE);
   l1.deposit(B, ONE);
 
-  uint256 n = l2.balanceOf(B, msg.sender);
-  require(n == ONE, "Expected one B");
-  l1.withdraw(B, n);
-  require(l2.balanceOf(B, msg.sender) == 0);
+  uint256 added = l2.balanceOf(B, msg.sender) - start;
+  l1.withdraw(B, added);
+  require(l2.balanceOf(B, msg.sender) == start);
+}`,
+  spend:`function executeCrossChain() {
+  uint256 held = l2.balanceOf(A, msg.sender);
+  require(held >= ONE / 2, "Keep at least 0.5 A first");
+  require(l2.transfer(A, browser, ONE / 2));
+}`,
+  redeem:`function executeCrossChain() {
+  uint256 held = l2.balanceOf(A, msg.sender);
+  require(held >= ONE / 2, "Keep at least 0.5 A first");
+  l1.withdraw(A, ONE / 2);
 }`
 }
 
@@ -81,9 +92,12 @@ const funds=`interface ITestFunds {
 }`
 const license='// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.34;\n'
 const preamble=license+'import {A, B, ONE, browser, walletProxy, l1, l2} from "./MinEEZ.sol";\n\n'
-const bindings=`// Each transaction gets its own call account. It is msg.sender while
-// executeCrossChain runs. It checks every argument and forwards the calls.
-library l1 {
+// Preserve the original source bytes when reproducing a historical function.
+const legacyHeader=`// Each transaction gets its own call account. It is msg.sender while
+// executeCrossChain runs. It checks every argument and forwards the calls.`
+const accountHeader=`// The wallet's account is msg.sender for every run. Only the current
+// function can ask it to make the agreed calls, in order.`
+const bindings=`library l1 {
     function mint(address token, uint256 amount) internal {
         ITestFunds(msg.sender).mint(token, amount);
     }
@@ -128,14 +142,16 @@ export function compilerInput(text,deployment,state){
   }
   // With no wallet the editor can check syntax only. A deployment is always
   // recompiled with actual addresses from the verified state.
+  const proxy=state?.account || state?.proxy
   const constants=[
     'address constant A = '+literal(deployment.tokenA)+';',
     'address constant B = '+literal(deployment.tokenB)+';',
     'uint256 constant ONE = 1e18;',
     'address constant browser = '+(state?.user?literal(state.user.address):'address(0)')+';',
-    'address constant walletProxy = '+(state?.proxy?literal(state.proxy.address):'address(0)')+';'
+    'address constant walletProxy = '+(proxy?literal(proxy.address):'address(0)')+';'
   ]
-  const support=license+'\n'+[constants.join('\n'),ledger,bridge,funds,bindings].join('\n\n')+'\n'
+  const header=state?.account?accountHeader:legacyHeader
+  const support=license+'\n'+[constants.join('\n'),ledger,bridge,funds,header+'\n'+bindings].join('\n\n')+'\n'
   return {
     compilerVersion,contractIdentifier:'CrossChainDemo.sol:CrossChainDemo',
     stdJsonInput:{language:'Solidity',sources:{

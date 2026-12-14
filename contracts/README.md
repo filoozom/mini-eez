@@ -10,7 +10,7 @@ version, `isolate = true`).
 ```bash
 export PATH=$PATH:~/.foundry/bin
 forge build
-forge test                                   # 60 local tests
+forge test                                   # 65 local tests
 MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado fork
 ```
 
@@ -18,7 +18,9 @@ MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado for
 
 | File | Purpose |
 | --- | --- |
-| [MiniFunctions](src/MiniFunctions.sol) | Builder's L1 factory. Installs the compiled function, posts one EEZ batch and checks the final state root. |
+| [MiniAccounts](src/MiniAccounts.sol) | Current factory. Deploys a function for the calling wallet, posts one EEZ batch and checks the final state root. |
+| [MiniAccount](src/MiniAccount.sol) | Stable caller per wallet. Authorizes one ordered sequence of calls for the duration of a run. |
+| [MiniFunctions](src/MiniFunctions.sol) | Earlier Solidity factory with a new account for each function. |
 | [MiniFunctionAccount](src/MiniFunctionAccount.sol) | Single-use caller. Enforces the order, recipients and amounts of the reviewed helper calls. |
 | [MiniBuilder](src/MiniBuilder.sol) and [MiniProgram](src/MiniProgram.sol) | Older factory and fixed-plan program. Their batches remain part of the rollup history. |
 | `src/MiniVault.sol` | Escrow for bridged ERC-20s. Backs each demo token’s L2 supply. Direct donations can create a surplus. |
@@ -31,30 +33,37 @@ MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado for
 | `script/Deploy.s.sol` | Two-phase deploy (`DeployApp`, `RegisterAndInit`). |
 | `script/Gateway.s.sol` | Deploy a wallet gateway for a registered rollup and append its address to the manifest. |
 | `script/Payments.s.sol` | Add the payment router to a fresh local deployment. |
-| `script/Builder.s.sol` and `script/Functions.s.sol` | Add the fixed-plan and Solidity factories to a fresh local deployment. |
+| `script/Accounts.s.sol` | Add the current Solidity factory to the deployment. |
+| `script/Builder.s.sol` and `script/Functions.s.sol` | Add the two historical factories to a fresh local deployment. |
 | `script/MiniDeployLib.sol` | Deploy steps shared by scripts and tests. |
 
 ### What a Builder transaction does
 
-Follow [one real deposit and transfer](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) through these contracts.
+Follow [Send to an ML-DSA account](../docs/examples/send.md) through these contracts.
 
-1. The wallet calls [`MiniFunctions.deployFunction`](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272).
-   The factory creates a run account with `CREATE2`. Its address depends on the caller, a nonce
-   and the hash of the creation bytecode. The account installs the program with `CREATE`.
-2. The factory calls `eez.postAndVerifyBatch` once. The transaction carries the attested batch
-   in calldata. The account calls `executeCrossChain()`, so `msg.sender` inside the function
-   is the run account. The editor's `walletProxy` is the wallet's separate, persistent
-   [payment address](#minipayments-and-miniwallet).
-3. The faucet mints 1 A on Chiado. The vault locks it and requests a credit on L2. A ledger
-   read returns 1 A to the running Solidity code, which sends the amount to the ML-DSA account.
-   The three L2 entries are `mint`, `balanceOf` and `transfer`. The [module interfaces](src/interfaces/IMiniModules.sol)
+1. The wallet calls [`MiniAccounts.deployFunction`](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0).
+   The factory uses `accountFor(msg.sender)`. It deploys that account on first use
+   with `CREATE2`. The account installs a new program with a separate `CREATE2`
+   using a run nonce and the program’s creation bytecode.
+2. The factory calls `eez.postAndVerifyBatch` once. The transaction carries the
+   attested batch in calldata. The account calls `executeCrossChain()`. Inside
+   Solidity, `msg.sender` and `walletProxy` refer to the same reusable account.
+3. The first ledger read saves the opening balance. The faucet mints 1 A.
+   The vault locks it and requests a credit on L2. Solidity reads the new balance
+   and transfers the increase to the browser. The four L2 entries are `balanceOf`,
+   `mint`, `balanceOf` and `transfer`. The [module interfaces](src/interfaces/IMiniModules.sol)
    describe the calls made through EEZ.
-4. The account checks that it consumed the entire plan and spent all fresh tokens. The factory
-   verifies the final root and emits `FunctionExecuted` and `BrowserBatch`. A failed check
-   reverts the entire transaction, including both deployments and the batch.
+4. The account checks that it consumed the agreed sequence and deposited all
+   freshly minted tokens. It may keep an L2 balance. The factory verifies the final
+   root and emits `FunctionExecuted` and `BrowserBatch`. A failed check reverts
+   the whole transaction, including any deployments and the batch.
 
-Use `node web/check-examples.mjs --sourcify` from the repository root to verify the
-[five examples](../docs/BUILDER.md#who-controls-the-balance) and both spending paths.
+The [previous factory](https://repo.sourcify.dev/10200/0xe3b259f44f2607997c51AA082114BC2bA27aB272)
+created a different account for each function. [This earlier run](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29)
+only needed three entries because its opening balance was always zero. Use
+`node web/check-examples.mjs --sourcify` to verify the original five examples.
+See [how accounts differ](../docs/BUILDER.md#why-reuse-an-account).
+
 Rollup 5 already has these contracts. Updating the website requires only a
 [Compose rebuild](../docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation).
 
@@ -64,7 +73,7 @@ The [Chiado deployment](deployments/chiado.json) uses the gateway for deposits,
 swaps and ML-DSA transfers. The payment router posts wallet proxy spends.
 Clients using the original gateway send it a zero-value transaction. The test faucet
 mints A at deposit time. The wallet needs test gas and gives no token allowance.
-`postSwap` submits one immediate signed L2 swap or transfer. `postAndDeposit` submits a deferred
+`postSwap` submits one immediate signed L2 transaction, including transfers, swaps, releases and returns. `postAndDeposit` submits a deferred
 mint and executes the deposit. `postAndSwap` submits the four deferred calls and
 executes the round trip in the caller's own L1Demo. `demoFor(wallet)` predicts the
 address that can be credited before the first swap.
@@ -76,8 +85,8 @@ wallet transaction. The [Explorer](../web/README.md#reading-explorer) still disp
 ### MiniPayments and MiniWallet
 
 The [Chiado payment router](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d)
-shares rollup 5 with the original gateway. `accountFor(wallet)` returns the address
-that a normal L2 transfer should credit. `pay` and `topUpPair` can only spend from
+shares rollup 5 with the original gateway. `MiniPayments.accountFor(wallet)` returns the original payment address.
+The current Builder sends wallet payments to `MiniAccounts.accountFor(wallet)`. `pay` and `topUpPair` can only spend from
 `accountFor(msg.sender)`. The router deploys that account on the first spend
 using [CREATE2](https://eips.ethereum.org/EIPS/eip-1014). It has no privileged
 access to the vault or other balances.

@@ -6,7 +6,8 @@ import {runtime} from './dist/runtime.mjs'
 import {networkSession} from './dist/wallet.mjs'
 import {unit} from './dist/ui.mjs'
 import {compile,standard} from './test-compiler.mjs'
-import {examples} from './dist/solidity.mjs'
+import {examples} from './legacy-examples.mjs'
+import {examples as current} from './dist/solidity.mjs'
 import {verifiedReceipt} from './dist/receipt.mjs'
 
 const origin = 'http://127.0.0.1:4189'
@@ -43,7 +44,7 @@ let submissions = 0
 const provider = {async request({method,params}) {
   if (['eth_requestAccounts','eth_accounts'].includes(method)) return [wallet]
   if (method === 'eth_sendTransaction') {
-    assert.ok([d.gateway,d.payments,d.functions].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
+    assert.ok([d.gateway,d.payments,d.functions,d.accounts].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
     assert.equal(params[0].from,wallet)
     assert.equal(params[0].value,'0x0')
     submissions++
@@ -223,9 +224,12 @@ assert.notEqual(proxy.toLowerCase(),wallet.toLowerCase())
 assert.notEqual(proxy,state.demo.address)
 assert.notEqual(proxy,(await session.reviewTransfer(unit,'A',user)).to)
 const prior = state
-const inbound = await session.reviewTransfer(20n*unit,'A',wallet)
+const mapped = await session.reviewTransfer(20n*unit,'A',wallet)
+assert.equal(mapped.to,state.account.address)
+assert.equal(mapped.owner.toLowerCase(),wallet)
+const inbound = await session.reviewTransfer(20n*unit,'A',proxy)
 assert.equal(inbound.to,proxy)
-assert.equal(inbound.owner.toLowerCase(),wallet)
+assert.equal(inbound.owner,undefined)
 assert.equal(inbound.kind,'transfer')
 state = await session.post('transfer',20n*unit,()=>{},inbound)
 assert.equal(await code(proxy),'0x')
@@ -235,7 +239,7 @@ assert.deepEqual(state.batches.at(-1).entries[0].steps.map(s=>s.op),['Transfer']
 assert.equal((await recipient.refresh()).proxy.address,proxy)
 assert.equal((await recipient.refresh()).proxy.a,state.proxy.a)
 const from = {from:'proxy'}
-await assert.rejects(session.reviewTransfer(unit,'A',wallet,from),/different/)
+await assert.rejects(session.reviewTransfer(unit,'A',proxy,from),/different/)
 await assert.rejects(session.reviewTransfer(21n*unit,'A',to,from),/Insufficient/)
 const back = await session.reviewTransfer(3n*unit,'A',state.user.address,from)
 assert.equal(back.kind,'pay')
@@ -296,8 +300,8 @@ const onChiado=async()=>BigInt(await rpc('eth_call',[{to:d.tokenB,data:'0x70a082
 for(const [example,count] of [['send',3],['proxy',3],['split',5],['withdraw',4],['check',1]]){
   const before=state
   const walletB=await onChiado()
-  const compiled=compile(examples[example],d,state)
-  const review=await session.reviewFunction(compiled)
+  const compiled=compile(examples[example],d,{...state,account:null})
+  const review=await session.reviewFunction(compiled,{legacy:true})
   assert.equal(await code(review.program),'0x')
   assert.equal(await code(review.account),'0x')
   if(example==='send'){
@@ -396,6 +400,73 @@ for(const kind of ['withdraw','release','return','swap','transfer']){
 assert.equal(submissions,21)
 console.log('PASS  Reviewed native operations match the five signed and settled L2 functions')
 
+// Receive before the first deployment. Old funds only move in an explicit
+// payment through the original router. Neither transfer touches vault supply.
+const stable=state.account.address
+assert.equal(state.account.a,'0')
+assert.notEqual(stable,proxy)
+assert.equal(await code(stable),'0x')
+const inventory=state.inventory
+const direct=await session.reviewNative('transfer',6n*unit/10n,'A',wallet,{wallet:true})
+assert.equal(direct.intent.to,stable)
+state=await session.post('transfer',6n*unit/10n,()=>{},direct)
+assert.equal(BigInt(state.account.a),6n*unit/10n)
+const oldAmount=BigInt(state.proxy.a)
+const move=await session.reviewMove(4n*unit/10n,'A')
+assert.equal(move.user,proxy)
+assert.equal(move.to,stable)
+assert.equal(move.kind,'pay')
+state=await session.post('pay',4n*unit/10n,()=>{},move)
+assert.equal(BigInt(state.account.a),unit)
+assert.equal(BigInt(state.proxy.a),oldAmount-4n*unit/10n)
+assert.deepEqual(state.inventory,inventory)
+assert.equal(await code(stable),'0x')
+assert.deepEqual((await recipient.refresh()).account,state.account)
+await assert.rejects(session.post('pay',4n*unit/10n,()=>{},move),/changed/)
+const stale=await session.reviewFunction(compile(current.redeem,d,state))
+await assert.rejects(session.reviewFunction(compile('function executeCrossChain() { l1.withdraw(A, 2 * ONE); }',d,state)),/available A/)
+await assert.rejects(session.reviewFunction(compile('function executeCrossChain() { l2.transfer(A, walletProxy, ONE); }',d,state)),/different|recipient/)
+console.log('PASS  Both transfer paths credit the same undeployed account and leave inventory unchanged')
+
+const programs=new Set()
+for(const [name,count,change] of [['spend',2,-unit/2n],['redeem',2,-unit/2n],['check',2,0n],
+  ['send',4,0n],['proxy',3,unit],['split',5,unit],['withdraw',5,0n],['check',1,0n]]){
+  const before=state
+  const a=await nativeBalance(), b=await onChiado()
+  const compiled=compile(current[name],d,state)
+  const review=await session.reviewFunction(compiled)
+  assert.equal(review.account,stable)
+  assert.equal(review.kind,'persistent')
+  assert(!programs.has(review.program))
+  programs.add(review.program)
+  assert.equal(await code(review.program),'0x')
+  if(name==='spend'){
+    const {user,kind,steps,root,nonce,creationHash}=review
+    const intent={user,kind,steps,root,nonce,creationHash}
+    const {witness}=run({action:'build',intent,snapshot:{root,wallet}})
+    assert.equal((await send({intent,witness})).status,200)
+    for (const change of [{kind:'solidity'},{steps:[steps[0],{...steps[1],amount:'1'}]},
+      {steps:[steps[0],{...steps[1],to:proxy}]},{steps:[...steps].reverse()}])
+      assert.equal((await send({intent:{...intent,...change},witness})).status,422)
+  }
+  state=await session.post(review.kind,1n,()=>{},review)
+  const batch=state.batches.at(-1)
+  assert(batch.persistent && batch.functionAccount===stable && batch.program===review.program)
+  assert.equal(batch.poster,d.accounts.toLowerCase())
+  assert.equal(await code(batch.program),compiled.runtime)
+  assert.equal(batch.entries.length,count)
+  assert(batch.entries.every(e=>e.effective && e.success && e.consumer===batch.post))
+  assert.deepEqual(batch.entries.flatMap(e=>e.steps.filter(s=>s.call.method.startsWith('balanceOf(')).map(s=>s.call.result)),
+    review.reads.map(r=>r.value))
+  assert.equal(BigInt(state.account.a)-BigInt(before.account.a),change)
+  assert.equal(BigInt(state.user.a)-BigInt(before.user.a),name==='spend'?unit/2n:['send','split'].includes(name)?unit:0n)
+  assert.deepEqual(state.proxy,before.proxy)
+  assert.equal(await nativeBalance()-a,name==='redeem'?unit/2n:0n)
+  assert.equal(await onChiado()-b,name==='withdraw'?unit:0n)
+  if(name==='spend') await assert.rejects(session.post('persistent',1n,()=>{},stale),/changed/)
+  console.log('PASS  Same account, new function · '+name+' · '+count+' calls')
+}
+
 for(const b of state.batches){
   const res=await fetch(origin+'/api/receipt?tx='+b.post)
   assert.equal(res.status,200)
@@ -439,7 +510,7 @@ async function prepareCall(text) {
   return {from:wallet,to,data,gas:'0x7fffff'}
 }
 const together=[]
-for(const name of ['check','check','send']) together.push(await prepareCall(examples[name]))
+for(const name of ['check','check','send']) together.push(await prepareCall(current[name]))
 const hashes=[]
 await rpc('evm_setAutomine',[false])
 try {
@@ -458,8 +529,9 @@ const [a,b]=group.map(batch=>batch.entries[0])
 assert.deepEqual(a.steps[0].call.args,b.steps[0].call.args)
 assert.equal(a.queueIndex,0)
 assert.equal(b.queueIndex,0)
-// Different single-use accounts make these two read hashes distinct.
-assert.notEqual(a.steps[0].call.source,b.steps[0].call.source)
+// The same account can repeat the identical call at position zero.
+assert.equal(a.steps[0].call.source,b.steps[0].call.source)
+assert.equal(a.proxyEntryHash,b.proxyEntryHash)
 assert.equal(group[0].settledRoot,state.root)
 assert.equal(group[1].settledRoot,state.root)
 assert.equal(group[2].preRoot,state.root)
@@ -502,7 +574,7 @@ const created=await rpc('eth_sendTransaction',[{from:owner,data,gas:'0x100000'}]
 wallet=(await mined(created)).contractAddress
 session.disconnect()
 state=await session.connect()
-const first=await prepareCall(examples.check), last=await prepareCall(examples.send)
+const first=await prepareCall(current.check), last=await prepareCall(current.send)
 const pairData=execFileSync('cast',['calldata','run(address,bytes,bytes)',first.to,first.data,last.data],{encoding:'utf8'}).trim()
 const combinedTx={from:owner,to:wallet,data:pairData,gas:'0xffffff'}
 await rpc('eth_call',[combinedTx,'latest'])
@@ -519,5 +591,9 @@ const combinedReceipt=await (await fetch(origin+'/api/receipt?tx='+combined)).js
 for(const batch of parts) {
   const {events}=await verifiedReceipt(combinedReceipt,batch,paired.inventory,run)
   assert.equal(events.at(-1).index,batch.gatewayLog)
+  const missing=structuredClone(combinedReceipt)
+  const read=events.find(e=>e.readLog!=null)
+  missing.logs=missing.logs.filter(l=>l.index!==read.readLog)
+  await assert.rejects(verifiedReceipt(missing,batch,paired.inventory,run),/does not match/)
 }
 console.log('PASS  Two batches and two Solidity programs matched to their own logs in a single wallet receipt')

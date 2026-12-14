@@ -2,7 +2,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {examples} from './dist/solidity.mjs'
-import {guides,shared,receipts,spending} from './dist/guides.mjs'
+import {guides,shared,demos as receipts,spending} from './dist/guides.mjs'
 
 const dir=new URL('../docs/examples/',import.meta.url)
 const check=process.argv.includes('--check')
@@ -15,19 +15,19 @@ for (const [name,g] of Object.entries(guides)) {
     '# '+g.title,
     '[Open in Builder](https://mineez.gcd.ovh/#builder/'+name+') · [Compare examples](../BUILDER.md) · [L2 interfaces](../../contracts/src/interfaces/IMiniModules.sol)',
     g.result,
-    receipt('Inspect this run without a wallet',name),
+    ...(receipts[name]?[receipt('Inspect this run without a wallet',name)]:[]),
     '## Who can spend next?',
     g.next,
     '## Run it',
     shared.run,
     '```solidity\n'+examples[name]+'\n```',
-    'Inside the function, `msg.sender` is the temporary account. `browser` is your local ML-DSA account. `walletProxy` is the L2 address controlled by your Chiado wallet.',
+    'Inside the function, `msg.sender` and `walletProxy` both mean your wallet’s reusable L2 account. `browser` is your local ML-DSA account.',
     '## Follow the calls',
     g.steps.map(([layer,title,body],i)=>String(i+1)+'. **'+title+'** ('+layer+')\n\n   '+body).join('\n\n'),
     '## What to look for in Explorer',
     g.evidence,
-    ...(g.follow?['## See how the next payment works',
-      ...g.follow.flatMap(id=>[spending[id].detail,receipt(spending[id].label,id)])]:[]),
+    ...(g.follow?.some(id=>receipts[id])?['## See how the next payment works',
+      ...g.follow.filter(id=>receipts[id]).flatMap(id=>[spending[id].detail,receipt(spending[id].label,id)])]:[]),
     '## Try a variation',
     g.change,
     g.caution,

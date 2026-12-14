@@ -39,7 +39,7 @@ pub fn inputs(d: &Deployment, account: Address, steps: &[BuilderStep]) -> Result
 }
 
 pub fn factory(d: &Deployment, gateway: Address) -> bool {
-    ["builder", "functions"].iter().any(|key| as_addr(&d.json[*key]).ok() == Some(gateway))
+    ["builder", "functions", "accounts"].iter().any(|key| as_addr(&d.json[*key]).ok() == Some(gateway))
 }
 
 pub fn annotate(
@@ -67,13 +67,14 @@ pub fn annotate(
         .map(as_b256)
         .collect::<Result<Vec<_>>>()?;
     let data = as_bytes(&deployment["data"])?;
-    let (program, account, steps) = if as_addr(&d.json["functions"]).ok() == Some(gateway) {
+    let persistent = as_addr(&d.json["accounts"]).ok() == Some(gateway);
+    let (program, account, steps) = if persistent || as_addr(&d.json["functions"]).ok() == Some(gateway) {
         let e = FunctionExecuted::decode_raw_log_validate(topics, &data)?;
-        let account = d.function_account(wallet, e.nonce, e.creationHash)?;
+        let (account, program) = d.function_addresses(wallet, e.nonce, e.creationHash, persistent)?;
         ensure!(
             e.wallet == wallet
                 && e.account == account
-                && e.program == account.create(1)
+                && e.program == program
                 && !e.runtimeHash.is_zero()
                 && !e.creationHash.is_zero()
                 && !e.nonce.is_zero()
@@ -86,6 +87,9 @@ pub fn annotate(
             "Wrong function deployment."
         );
         trace["functionAccount"] = json!(account.to_checksum(None));
+        if persistent {
+            trace["persistent"] = json!(true);
+        }
         trace["creationHash"] = json!(e.creationHash);
         trace["runtimeHash"] = json!(e.runtimeHash);
         (e.program, account, e.steps)

@@ -5,6 +5,7 @@ const sleep = n => new Promise(resolve => setTimeout(resolve, n))
 const hex = data => '0x' + Array.from(data, b => b.toString(16).padStart(2,'0')).join('')
 const layers = kind => kind === 'release' || kind === 'return' || kind === 'withdraw'
 const payment = kind => kind === 'pay' || kind === 'topup'
+const solidity = kind => kind === 'solidity' || kind === 'persistent'
 const sending = kind => kind === 'transfer' || payment(kind)
 
 export function networkSession(deployment, run, options={}) {
@@ -47,7 +48,7 @@ export function networkSession(deployment, run, options={}) {
   function restore() {
     try {
       const saved = JSON.parse(globalThis.sessionStorage?.getItem(pendingKey()) || 'null')
-      if (saved && (['deposit','fund','proxyFund','swap','demo','builder','solidity'].includes(saved.kind) || sending(saved.kind) || layers(saved.kind)) &&
+      if (saved && (['deposit','fund','proxyFund','swap','demo','builder'].includes(saved.kind) || solidity(saved.kind) || sending(saved.kind) || layers(saved.kind)) &&
           /^[1-9]\d{0,24}$/.test(saved.amount) && BigInt(saved.amount) <= 10n**24n &&
           [saved.hash,saved.expected].every(s => /^0x[\da-f]{64}$/i.test(s))) return saved
     } catch { /* Ignore invalid or unavailable tab storage. */ }
@@ -160,15 +161,15 @@ export function networkSession(deployment, run, options={}) {
             throw new Error('The wallet receipt and replay disagree. Check the transaction in Explorer before continuing.')
           if (pending.kind==='builder' && batch.program?.toLowerCase()!==pending.program?.toLowerCase())
             throw new Error('Check the program deployment in Explorer before continuing.')
-          if (pending.kind==='solidity') {
-            if (pending.program!==batch.program || pending.account!==batch.functionAccount ||
+          if (solidity(pending.kind)) {
+            if ((pending.kind==='persistent')!==Boolean(batch.persistent) || pending.program!==batch.program || pending.account!==batch.functionAccount ||
                 pending.planHash!==batch.planHash || pending.creationHash!==batch.creationHash || pending.runtimeHash!==batch.runtimeHash)
               throw new Error('The deployment differs from your review. Check the transaction in Explorer.')
             const code=await rpc('eth_getCode',[batch.program,receipt.blockNumber])
             if (await run({action:'codeHash',code})!==batch.runtimeHash)
               throw new Error('The deployed code differs from the compiled Solidity function.')
           }
-          const submittedSource=pending.kind==='solidity' ? pending.source : undefined
+          const submittedSource=solidity(pending.kind) ? pending.source : undefined
           remember(null)
           batch.gasUsed = Number(receipt.gasUsed)
           return {...data,receipt:{hash,status:'included',submittedSource},index}
@@ -188,10 +189,11 @@ export function networkSession(deployment, run, options={}) {
       throw new Error('This address was used for a single run. Choose an account that can spend the tokens.')
     if (!useWallet && !same(wallet) && !state.batches.some(b=>same(b.wallet))) return {to}
     if (!deployment.payments) throw new Error('Wallet proxies are unavailable on this deployment. Use a MinEEZ L2 address.')
-    if (same(state.user.address) || same(state.proxy?.address) || same(state.demo.address))
+    if (same(state.user.address) || same(state.proxy?.address) || same(state.account?.address) || same(state.demo.address) ||
+        state.batches.some(b=>same(b.walletProxy) || same(b.builderAccount) || b.entries.some(e=>same(e.sender))))
       throw new Error('This is a MinEEZ account. Choose a MinEEZ address as the destination.')
     const resolved = await run({action:'walletAccount',owner:to})
-    const result = await rpc('eth_call',[{to:deployment.payments,data:'0x7ce38c39'+to.slice(2).padStart(64,'0')},'latest'])
+    const result = await rpc('eth_call',[{to:deployment.accounts || deployment.payments,data:'0x7ce38c39'+to.slice(2).padStart(64,'0')},'latest'])
     if (!/^0x[0-9a-f]{64}$/i.test(result) || BigInt(result) !== BigInt(resolved.to))
       throw new Error('Wallet proxy mismatch. Check the Chiado network and refresh.')
     return resolved
@@ -243,6 +245,17 @@ export function networkSession(deployment, run, options={}) {
     return Object.freeze({intent:Object.freeze(intent),...preview,poster})
   }
 
+  // The old router can transfer to the wallet's new account even before it
+  // is deployed. Never choose a different recipient or combine both assets.
+  async function reviewMove(amount, token) {
+    if(!state?.account || !state.proxy || !wallet) throw new Error('Connect a wallet with an older proxy balance.')
+    const owner=wallet
+    const tx=await reviewTransfer(amount,token,owner,{from:'proxy',wallet:true})
+    if(wallet!==owner || tx.to!==state?.account?.address || tx.user!==state?.proxy?.address)
+      throw new Error('Wallet account changed. Refresh and review again.')
+    return tx
+  }
+
   async function reviewProgram(steps) {
     if (!wallet || pending || !state || state.readOnly || !deployment.builder) throw new Error('Connect a wallet on a signing-enabled site.')
     const nonce=hex(crypto.getRandomValues(new Uint8Array(32)))
@@ -254,24 +267,34 @@ export function networkSession(deployment, run, options={}) {
     return {...intent,...report}
   }
 
-  async function reviewFunction(compiled) {
+  async function reviewFunction(compiled,{legacy=false}={}) {
     if (!wallet || pending || !state?.user || !state.proxy || state.readOnly || !deployment.functions)
       throw new Error('Connect a wallet on a signing-enabled site.')
     requireSavedKey()
     const root=state.root, user=wallet, nonce=hex(crypto.getRandomValues(new Uint8Array(32)))
     const {creation,runtime}=compiled
-    const {steps,creationHash,runtimeHash}=await run({action:'discoverFunction',creation,runtime,nonce,wallet})
+    const persistent=Boolean(deployment.accounts && !legacy)
+    const kind=persistent?'persistent':'solidity'
+    const {steps,creationHash,runtimeHash}=await run({action:'discoverFunction',creation,runtime,nonce,wallet,kind})
     for (const step of steps) {
       if (step.op!==3) continue
       const same=a=>a?.toLowerCase()===step.to?.toLowerCase()
-      if (same(wallet) || same(state.l1Proxy) || state.batches.some(b=>[b.wallet,b.program,b.functionAccount].filter(Boolean).some(same)))
+      if (same(wallet) || same(state.l1Proxy) || state.batches.some(b=>same(b.wallet) || same(b.program) || (!b.persistent && same(b.functionAccount))))
         throw new Error('Use browser, walletProxy or a spendable MinEEZ L2 address for a transfer.')
     }
-    const intent={kind:'solidity',user,root,nonce,steps,creationHash}
+    const intent={kind,user,root,nonce,steps,creationHash}
     const report=await run({action:'reviewProgram',intent,snapshot:{root,wallet}})
-    const data='0xe6e1758c'+user.slice(2).padStart(64,'0')+nonce.slice(2)+creationHash.slice(2)
-    const result=await rpc('eth_call',[{to:deployment.functions,data},'latest'])
-    if (BigInt(result)!==BigInt(report.account)) throw new Error('The predicted account differs from the factory.')
+    const owner=user.slice(2).padStart(64,'0')
+    const data=(persistent?'0x80cecc3b':'0xe6e1758c')+owner+nonce.slice(2)+creationHash.slice(2)
+    const factory=persistent?deployment.accounts:deployment.functions
+    const result=await rpc('eth_call',[{to:factory,data},'latest'])
+    if (BigInt(result)!==BigInt(persistent?report.program:report.account))
+      throw new Error('The predicted address differs from the factory.')
+    if (persistent){
+      const actual=await rpc('eth_call',[{to:factory,data:'0x7ce38c39'+owner},'latest'])
+      if(report.account!==state?.account?.address || BigInt(actual)!==BigInt(report.account))
+        throw new Error('The account differs from your L2 wallet address.')
+    }
     if (wallet!==user || state?.root!==root) throw new Error('Wallet or balance changed. Review again.')
     return {...intent,...report,compiled,runtimeHash}
   }
@@ -302,14 +325,14 @@ export function networkSession(deployment, run, options={}) {
     if (sending(kind) && (transfer?.kind !== kind || !from || transfer.user !== from.address ||
         transfer.amount !== String(amount) || transfer.root !== root))
       throw new Error('Account or balance changed. Review the transfer again.')
-    const program=kind==='builder' || kind==='solidity'
+    const program=kind==='builder' || solidity(kind)
     if (program && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==wallet))
       throw new Error('Wallet or balance changed. Review again.')
     if (layers(kind) && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==state.user.address ||
         (kind==='withdraw'?transfer.to!==wallet:transfer.proxy!==state.l1Proxy) ||
         transfer.amount!==String(amount))) throw new Error('Review the move again.')
     // Send only the typed calls and creation hash to the attester, never the source.
-    const intent = kind==='solidity' ? {
+    const intent = solidity(kind) ? {
       kind,user:wallet,root,nonce:transfer.nonce,steps:transfer.steps,creationHash:transfer.creationHash
     } : reviewed || sending(kind) || kind==='builder' || layers(kind) ? transfer : {
       kind:kind === 'proxyFund' ? 'deposit' : kind,amount:String(amount),root,user:from.address,
@@ -321,7 +344,7 @@ export function networkSession(deployment, run, options={}) {
     progress('Checking the witness with the test attester.')
     const {proof,digest} = await api('attest',{intent,witness})
     const tx = await run({action:'finish',...request,witness,proof,digest,creation:transfer?.compiled?.creation})
-    const destination = kind==='solidity' ? deployment.functions :
+    const destination = kind==='persistent' ? deployment.accounts : kind==='solidity' ? deployment.functions :
       kind==='builder' ? deployment.builder : payment(kind) ? deployment.payments : deployment.gateway
     if (tx.to.toLowerCase() !== destination?.toLowerCase()) throw new Error('Unexpected transaction destination.')
     const params = {from:wallet,to:tx.to,data:tx.data,value:'0x0'}
@@ -333,7 +356,7 @@ export function networkSession(deployment, run, options={}) {
     progress('Approve the transaction in your wallet to pay Chiado test gas.')
     const hash = await rpc('eth_sendTransaction',[params])
     if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Wallet did not return a transaction hash.')
-    const receipt=kind==='solidity' ? {account:transfer.account,planHash:transfer.planHash,creationHash:transfer.creationHash,
+    const receipt=solidity(kind) ? {account:transfer.account,planHash:transfer.planHash,creationHash:transfer.creationHash,
       runtimeHash:transfer.runtimeHash,source:transfer.compiled.text} : {}
     remember({hash,expected:tx.root,kind,amount:String(amount),program:transfer?.program,token:transfer?.token,...receipt})
     return track(progress)
@@ -345,7 +368,7 @@ export function networkSession(deployment, run, options={}) {
       throw new Error('The saved function differs from its Chiado deployment.')
   }
 
-  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, reviewNative, reviewProgram, reviewFunction, checkSource, post,
+  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, reviewNative, reviewMove, reviewProgram, reviewFunction, checkSource, post,
     get wallet(){return wallet},get newKey(){return newKey},
     get pending(){return pending?.hash},
     get pendingAction(){return pending && {action:pending.kind,n:BigInt(pending.amount)}}}

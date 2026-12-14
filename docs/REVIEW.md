@@ -4,7 +4,11 @@
 
 ## Live Chiado verification
 
-The [five Solidity guides](BUILDER.md) each link to a finalized transaction. The
+The [new account factory](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0) lets one wallet use the same L2 address across runs. Each run gives a new Solidity contract permission to execute its exact sequence of calls. See [why the account changed](BUILDER.md#why-reuse-an-account) and [what an ML-DSA account can do](NATIVE.md). The older payment router remains available and an owner may move a balance to the new account.
+
+### Original five Solidity examples
+
+The [earlier Solidity examples](chiado-examples.json) each have a finalized transaction. The
 [Explorer](explorer.png) combines L1 events with independently replayed L2 entries.
 One Chiado transaction deploys each function and its single-use account, posts one
 batch to EEZ and executes the calls. A read can advance the batch count without
