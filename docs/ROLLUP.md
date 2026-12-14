@@ -56,6 +56,10 @@ These examples are separate transactions on rollup 5. The links open the corresp
 
 **The two proxies work in opposite directions.** A wallet proxy on L2 requires a Chiado wallet call to spend. An EEZ proxy on L1 holds actual ERC-20s under an L2 key’s control. In a separate pair of signed L2 transactions, a key [withdrew 0.25 A to its Chiado proxy](https://gnosis-chiado.blockscout.com/tx/0xbd9a692603e091c2edef4f95857c63e0ae171671272631391a7d9334a373f612) and [approved the vault and deposited it again](https://gnosis-chiado.blockscout.com/tx/0x0cf2141e577d6324db1f79bd1c655b05b4fb2e16b3f2faa2fea24a3a9e7e0ccf).
 
+## Use a Chiado result on L2
+
+One [signed L2 transaction](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) released 0.5 A, approved and called the exchange on Chiado, approved the vault for B, then deposited the exact amount of B returned by the exchange. Its final operation refers to the first result word of operation 2, counting from zero. The [full trace](NATIVE.md#trace-the-five-calls-in-an-exchange) shows what ran in each layer. The account’s nonce advanced once.
+
 ## Limits and trust
 
 - **No L2 virtual machine.** You cannot deploy a contract, store arbitrary application data or run Solidity on MinEEZ. The native L2 list supports ordered operations and reuse of earlier results. It has no loops, branches or general arithmetic.
@@ -63,4 +67,4 @@ These examples are separate transactions on rollup 5. The links open the corresp
 - **The website is narrower than the protocol.** See the [Builder guide](BUILDER.md) for available examples and wallet limits. The ML-DSA secret stays in this browser profile for this site and wallet. Clearing site data can permanently lock you out.
 - **Testnet trust.** An attester checks a partial state witness and signs the result with ECDSA. EEZ verifies that signature and enforces the prepared calls and root checks. Chiado does not verify a zero-knowledge proof for MinEEZ. The batch is public calldata. No blobs are used. A publisher pays L1 gas even for a signed L2 transfer.
 
-To check these examples from a checkout, run `node web/check-examples.mjs --sourcify`. It reads finalized blocks, checks receipts, compares the rederived roots with EEZ and verifies the published example code. It requires no wallet or signing key.
+To check the current Builder from a checkout, run `node web/check-accounts.mjs --sourcify`. For the historical STF walkthrough, run `node web/check-examples.mjs --sourcify`. It reads finalized blocks, checks receipts, compares the rederived roots with EEZ and verifies the published example code. It requires no wallet or signing key.

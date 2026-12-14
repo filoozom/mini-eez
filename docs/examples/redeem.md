@@ -4,6 +4,8 @@
 
 Requires 0.5 A in your wallet’s L2 account. Your wallet receives 0.5 A as a test ERC-20 on Chiado.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd)
+
 ## Who can spend next?
 
 Your connected Chiado wallet controls the ERC-20 directly on L1. It can transfer it on Chiado without another MinEEZ transaction.

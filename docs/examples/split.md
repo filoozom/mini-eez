@@ -4,6 +4,8 @@
 
 Each account gains 1 A on L2. The Chiado vault holds 2 more A. Any earlier balance stays in place.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xf46b2fb02fe1260a3119d9d36f67f801cdb76a0c1325878502be7f4871941e01) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xf46b2fb02fe1260a3119d9d36f67f801cdb76a0c1325878502be7f4871941e01)
+
 ## Who can spend next?
 
 The ML-DSA share can move with an L2 signature. Every spend from the wallet’s share needs a Chiado transaction through EEZ.
@@ -55,6 +57,12 @@ Inside the function, `msg.sender` and `walletProxy` both mean your wallet’s re
 ## What to look for in Explorer
 
 Look for five L2 calls. The new wallet balance is the opening balance plus 1 A. The browser also gains 1 A. Both changes use the same deposit.
+
+## See how the next payment works
+
+The browser key can authorize a transfer within L2. This example sends A to the Chiado wallet’s L2 account. The vault stays unchanged.
+
+[Inspect an ML-DSA transfer](https://mineez.gcd.ovh/#explorer/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900)
 
 ## Try a variation
 

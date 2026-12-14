@@ -6,6 +6,16 @@
 
 The [new account factory](https://repo.sourcify.dev/10200/0xC6A0d5FC10C71B2b46fb5961893f46bF093a7cb0) lets one wallet use the same L2 address across runs. Each run gives a new Solidity contract permission to execute its exact sequence of calls. See [why the account changed](BUILDER.md#why-reuse-an-account) and [what an ML-DSA account can do](NATIVE.md). The older payment router remains available and an owner may move a balance to the new account.
 
+### Reusable accounts and signed L2 functions
+
+Through [block 24,468,252](https://gnosis-chiado.blockscout.com/block/24468252), rollup 5 processed **28 batches and 69 L2 entries**. Native replay and the WebAssembly client agreed on the final root. The vault matched supply at 110 A and 0 B. The Zisk emulator reproduced all 28 public-input digests. The live verifier still relies on the registered ECDSA attester.
+
+The [acceptance check](../web/check-accounts.mjs) verifies [twelve finalized runs](chiado-accounts.json) with 193 L1 logs. Seven separately deployed, source-verified Solidity functions used [one account](https://repo.sourcify.dev/10200/0x3ab124272F2a839ceAFcE078b11130Ea97569FFb). [Keep](https://gnosis-chiado.blockscout.com/tx/0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6) left 1 A on L2. [Spend](https://gnosis-chiado.blockscout.com/tx/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) paid half to the browser and [Withdraw](https://gnosis-chiado.blockscout.com/tx/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd) released the other half to the wallet. The original payment proxy kept its 4 A. The browser only offers a move when the old address has funds.
+
+A fresh ML-DSA key authorized five transactions with consecutive nonces. The [exchange](https://gnosis-chiado.blockscout.com/tx/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) used the pool’s return value to deposit 0.498497514989887775 B. [Withdrawal](https://gnosis-chiado.blockscout.com/tx/0x9087a3390830f7726478a4b573d695a6602ccdbc07e605b5ac4e27275f8d8a1f) released that exact amount to the wallet. An ordinary [L2 transfer](https://gnosis-chiado.blockscout.com/tx/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) left the reusable account with 3 A. The twelve wallet transactions cost 0.000000008300873197 test xDAI in total. Run `node web/check-accounts.mjs --sourcify` to reproduce these checks without a key.
+
+The original followers rejected a second batch in a block. The current [native follower](../crates/node/src/follower.rs) and [browser](../crates/node/src/live.rs) replay by block and log index. They compare the registry with the last result in the block. The [local integration test](../web/test-network.mjs) covers three separate posts in one block, then two programs in one smart-wallet transaction. These ordering tests use Anvil. The public examples each use one transaction per batch.
+
 ### Original five Solidity examples
 
 The [earlier Solidity examples](chiado-examples.json) each have a finalized transaction. The

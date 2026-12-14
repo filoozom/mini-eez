@@ -4,6 +4,8 @@
 
 Check for at least 1 A across your two L2 accounts. No tokens move. A successful run still posts one batch.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xa9e175de06fa4125ff0e2f9fecba6bb2da7c647e296ac02cf70b6734b3971bc4) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xa9e175de06fa4125ff0e2f9fecba6bb2da7c647e296ac02cf70b6734b3971bc4)
+
 ## Who can spend next?
 
 Neither account changes control. The function can read both balances. Only the ML-DSA key can spend the browser balance.

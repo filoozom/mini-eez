@@ -4,6 +4,8 @@
 
 Your Chiado wallet receives 1 new B. The wallet’s L2 balance and L2 supply finish where they started.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x61610f0b2aaa118ec9bd3656cf842ff96d66fe336f8b27701a5d769ad4273377) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x61610f0b2aaa118ec9bd3656cf842ff96d66fe336f8b27701a5d769ad4273377)
+
 ## Who can spend next?
 
 Your connected Chiado wallet controls the ERC-20 directly on L1. It can transfer it on Chiado without another MinEEZ transaction.

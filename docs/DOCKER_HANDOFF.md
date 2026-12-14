@@ -186,9 +186,9 @@ export MINI_PUBLIC_ORIGIN=https://mineez.gcd.ovh
 mini_signed up --build --wait
 mini_signed ps
 curl -fsS https://mineez.gcd.ovh/api/attester
-curl -fsS https://mineez.gcd.ovh/guides.mjs | grep 'Send to an ML-DSA account'
+curl -fsS https://mineez.gcd.ovh/guides.mjs | grep 'Spend existing A'
 curl -fsS https://mineez.gcd.ovh/receipt.mjs | grep verifiedReceipt
-curl -fsS 'https://mineez.gcd.ovh/api/receipt?tx=0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29' | grep -F '"block":24466763' >/dev/null
+curl -fsS 'https://mineez.gcd.ovh/api/receipt?tx=0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e' | grep -F '"block":24468201' >/dev/null
 ```
 
 For a keyless installation use `mini_compose` and skip the attester check.
@@ -200,6 +200,9 @@ and same-origin API. No public L2 RPC is required.
 Open [Keep A on L2](https://mineez.gcd.ovh/#guide/proxy), then [Spend existing A](https://mineez.gcd.ovh/#guide/spend).
 These use the same wallet account across two Solidity contracts. [Builder](BUILDER.md)
 explains all seven examples. Choose **MinEEZ · L2** to inspect the [five signed functions](NATIVE.md).
+In [the public spend](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e), check that 1 A became 0.5 A. Its function and the previous one should show the same **Wallet on L2** address.
+The [exchange receipt](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) should show five Chiado calls using one L2 signature.
+Run `node web/check-accounts.mjs --sourcify` outside Docker for a read-only check of all twelve public runs.
 Viewing guides, opening Explorer or checking code costs no gas. An L2 signature is
 an authorization to move test tokens. Leave signing out of health checks.
 

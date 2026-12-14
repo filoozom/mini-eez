@@ -5,7 +5,7 @@ MinEEZ is a token rollup on Gnosis Chiado. A vault on Chiado (L1) holds test ERC
 
 [What MinEEZ can do and where it stops](docs/ROLLUP.md) · [See the STF in action](https://mineez.gcd.ovh/#stf) · [Preview a state change](docs/stf.png)
 
-[Open Builder](https://mineez.gcd.ovh/#builder) · [Follow a real transaction](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) · [Architecture](https://mineez.gcd.ovh/#architecture) · [Docker setup](docs/DOCKER_HANDOFF.md)
+[Open Builder](https://mineez.gcd.ovh/#builder) · [Follow a real transaction](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) · [Architecture](https://mineez.gcd.ovh/#architecture) · [Docker setup](docs/DOCKER_HANDOFF.md)
 
 [![MinEEZ Builder with a locked Solidity signature and seven examples](docs/builder.png)](docs/BUILDER.md)
 
@@ -29,6 +29,8 @@ Each [walkthrough](docs/BUILDER.md) includes the code, what to look for in Explo
 
 Each wallet has one [reusable L2 account](docs/BUILDER.md#why-reuse-an-account). A fresh function can spend what an earlier one left there. You can optionally move funds from your original payment proxy in a separate wallet transaction. **Test tokens only.** Chiado rollup 5 uses a trusted ECDSA test attester. See the [limitations](#limits-and-untested-paths).
 
+**Follow the same account across three real functions.** [Deposit 1 A](https://mineez.gcd.ovh/#explorer/0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6), [send half on L2](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) and [withdraw the rest](https://mineez.gcd.ovh/#explorer/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd). The [signed exchange](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) goes in the other direction. The L2 key authorizes five calls on Chiado and reuses the amount returned by the pool. You can [verify all twelve receipts](docs/BUILDER.md#reproduce-the-public-runs) without a key.
+
 ## Run the website with Docker
 
 ```bash
@@ -46,7 +48,7 @@ Your connected wallet pays test gas. Builder shows both L2 addresses and balance
 
 [Updating a running server](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation) takes a rebuild of the existing Compose stack. Preserve the origin, attester and browser data. The Rust state machine runs in WebAssembly in the browser. The private `rpc` service reads Chiado. The website needs no public L2 RPC.
 
-The [website guide](web/README.md) covers deployments, receipt verification, local development and tests. The [specification](SPEC.md) describes the non-EVM L2, Merkle trie, partial witnesses and binding of a batch to its poster. See the [public addresses](contracts/deployments/chiado.json), [20 deployment receipts](docs/chiado-receipts.json) and [example receipts](docs/chiado-examples.json).
+The [website guide](web/README.md) covers deployments, receipt verification, local development and tests. The [specification](SPEC.md) describes the non-EVM L2, Merkle trie, partial witnesses and binding of a batch to its poster. See the [public addresses](contracts/deployments/chiado.json), [20 deployment receipts](docs/chiado-receipts.json) and [twelve Builder receipts](docs/chiado-accounts.json).
 
 ## Explore the protocol offline
 

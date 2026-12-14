@@ -1,6 +1,6 @@
 # Write a Solidity function on MinEEZ
 
-[Open Builder](https://mineez.gcd.ovh/#builder) · [See the editor](builder.png) · [Preview a guide](guide.png) · [Explore a real deposit and transfer](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29)
+[Open Builder](https://mineez.gcd.ovh/#builder) · [See the editor](builder.png) · [Preview a guide](guide.png) · [Explore a real deposit and transfer](https://mineez.gcd.ovh/#explorer/0x36d289155f1c464a4b81d1cc015c47482d0d6c86cd2ff79a94568158568e51f7)
 
 New to MinEEZ? [Read what the rollup does](ROLLUP.md) or [compare the two spending paths and the resulting balances](https://mineez.gcd.ovh/#stf). To use your ML-DSA balance, choose [MinEEZ · L2](NATIVE.md).
 
@@ -33,15 +33,17 @@ The function saves your starting balance. The faucet mints a test ERC-20 on Chia
 
 A **persistent Builder account** is the address your Chiado wallet uses on the MinEEZ ledger. The site calls it **My Chiado wallet on L2**. You keep the same wallet and key. You can close the tab, switch browsers or edit your function and still control that balance. Each function gets its own new contract. Its permission to make calls ends when that run ends.
 
-Try these three functions in sequence with a starting balance of zero. Compare **Call account** and **Function** in each review. The first address stays the same. The second changes.
+Try these three functions in sequence. In the public example, the wallet started with 0 A on L2 and the demo browser already had 1 A. Compare **Wallet on L2** and **Function** in each receipt. All three used [the same account](https://repo.sourcify.dev/10200/0x3ab124272F2a839ceAFcE078b11130Ea97569FFb) and different code.
 
-| Function | Wallet on L2 | Browser on L2 | Wallet on Chiado |
-| --- | ---: | ---: | ---: |
-| [Keep A on L2](examples/proxy.md) | 0 → 1 A | 0 A | No change to A |
-| [Spend existing A](examples/spend.md) | 1 → 0.5 A | 0 → 0.5 A | No change to A |
-| [Withdraw existing A](examples/redeem.md) | 0.5 → 0 A | 0.5 A | Gains 0.5 A |
+| Function | Wallet on L2 | Browser on L2 | Wallet on Chiado | Receipt |
+| --- | ---: | ---: | --- | --- |
+| [Keep A on L2](examples/proxy.md) | 0 → 1 A | 1 A | No change to A | [24,468,180](https://gnosis-chiado.blockscout.com/tx/0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6) |
+| [Spend existing A](examples/spend.md) | 1 → 0.5 A | 1 → 1.5 A | No change to A | [24,468,201](https://gnosis-chiado.blockscout.com/tx/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) |
+| [Withdraw existing A](examples/redeem.md) | 0.5 → 0 A | 1.5 A | Gains 0.5 A | [24,468,215](https://gnosis-chiado.blockscout.com/tx/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd) |
 
 Only the first function mints and deposits. The second changes who can spend the credit. Only the third releases an ERC-20 from the vault. Each run costs test gas on Chiado.
+
+[![One reusable account before and after the second function](spend-receipt.png)](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e)
 
 ### Why the old Builder could see a balance but could not spend it
 
@@ -105,7 +107,13 @@ The editor supports arithmetic, conditions and up to eight executed helper calls
 
 ## Reproduce the public runs
 
-From the repository root with Node 22+, run these read-only checks. These historical runs used the original single-use accounts. The checks use the pinned Solidity compiler, finalized Chiado data and Sourcify. They require no key.
+From the repository root with Node 22+, run the [read-only check](../web/check-accounts.mjs). No wallet or signer is needed. It verifies all [twelve published runs](chiado-accounts.json) against finalized Chiado data. It recompiles the seven functions and compares the creation code, deployed runtime, returned values and event order. It also checks the five ML-DSA signing digests, the original proxy balance, the ERC-20 balances and each settled root. `--sourcify` adds an independent check of the public sources.
+
+```bash
+node web/check-accounts.mjs --sourcify
+```
+
+The following read-only checks cover the historical accounts, earlier functions and payment router. They require no key.
 
 ```bash
 node web/check-examples.mjs --sourcify

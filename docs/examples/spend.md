@@ -4,6 +4,8 @@
 
 Requires 0.5 A in your wallet’s L2 account. Your browser gains 0.5 A. The vault and total L2 supply stay unchanged.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e)
+
 ## Who can spend next?
 
 The recipient can authorize another transfer entirely on L2 with the ML-DSA key. Someone still has to publish the batch on Chiado. This site asks your wallet to pay that gas.
@@ -39,6 +41,12 @@ Inside the function, `msg.sender` and `walletProxy` both mean your wallet’s re
 ## What to look for in Explorer
 
 You should see one balance read and one L2 transfer. Compare the account address with Keep A on L2. No tokens are minted, deposited or released.
+
+## See how the next payment works
+
+The browser key can authorize a transfer within L2. This example sends A to the Chiado wallet’s L2 account. The vault stays unchanged.
+
+[Inspect an ML-DSA transfer](https://mineez.gcd.ovh/#explorer/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900)
 
 ## Try a variation
 

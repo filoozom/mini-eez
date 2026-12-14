@@ -40,7 +40,7 @@ The random ML-DSA seed stays in local site storage, scoped to this vault and con
 
 ## Reading Explorer
 
-[Open an example](https://mineez.gcd.ovh/#explorer/0xce2e372f57648b4c50ce018fcff8c9d680ae4dc7108e8ce68d4a7924ab782598) or [preview the timeline](../docs/explorer.png). No wallet is required.
+[Open an example](https://mineez.gcd.ovh/#explorer/0xf46b2fb02fe1260a3119d9d36f67f801cdb76a0c1325878502be7f4871941e01) or [preview the timeline](../docs/explorer.png). No wallet is required.
 
 | Link | Contents |
 | --- | --- |
@@ -69,7 +69,7 @@ node web/write-guides.mjs
 node web/write-guides.mjs --check
 ```
 
-Keep the recorded Solidity text and bound addresses reproducible. The [published examples check](check-examples.mjs) recompiles each function with the addresses used on Chiado and compares the creation and runtime bytes.
+Keep the recorded Solidity text and bound addresses reproducible. The [published examples check](check-accounts.mjs) recompiles each function with the addresses used on Chiado and compares the creation and runtime bytes.
 
 ## Finalized Chiado example
 
@@ -145,6 +145,7 @@ node web/dev.mjs                 # http://127.0.0.1:4188
 node web/test-browser.mjs        # exercise the distributed WASM with no sockets
 node web/test-rpc.mjs            # check read retries without a network
 node web/test-solidity.mjs       # compile the examples and check EVM discovery, witnesses and calldata
+node web/check-accounts.mjs --sourcify  # seven current Solidity functions and five native L2 transactions
 node web/check-examples.mjs --sourcify  # five historical functions and both spending paths
 node web/check-function.mjs --sourcify  # recompile the live example and verify both return values
 node web/check-chiado.mjs        # read-only verification against the public RPC

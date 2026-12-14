@@ -4,6 +4,8 @@
 
 Your browser account gains 1 A on MinEEZ. The matching token stays locked in the vault on Chiado.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0x36d289155f1c464a4b81d1cc015c47482d0d6c86cd2ff79a94568158568e51f7) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x36d289155f1c464a4b81d1cc015c47482d0d6c86cd2ff79a94568158568e51f7)
+
 ## Who can spend next?
 
 The recipient can authorize another transfer entirely on L2 with the ML-DSA key. Someone still has to publish the batch on Chiado. This site asks your wallet to pay that gas.
@@ -50,6 +52,16 @@ Inside the function, `msg.sender` and `walletProxy` both mean your wallet’s re
 ## What to look for in Explorer
 
 Look for four L2 entries. The two reads surround the deposit. The transfer goes to the ML-DSA address. Supply rises by 1 A.
+
+## See how the next payment works
+
+The browser key can authorize a transfer within L2. This example sends A to the Chiado wallet’s L2 account. The vault stays unchanged.
+
+[Inspect an ML-DSA transfer](https://mineez.gcd.ovh/#explorer/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900)
+
+One signed L2 transaction releases A, trades on Chiado and deposits the B output. Its last operation uses the amount returned by the exchange.
+
+[See the five calls to Chiado](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf)
 
 ## Try a variation
 

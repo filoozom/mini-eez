@@ -4,6 +4,8 @@
 
 Your wallet’s L2 balance grows by 1 A. The vault holds the backing on Chiado. You can spend it from your next function.
 
+[Inspect this run without a wallet](https://mineez.gcd.ovh/#explorer/0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6)
+
 ## Who can spend next?
 
 Every spend from the proxy starts with a transaction from your Chiado wallet. Its address stays the same across browsers. There is no separate wallet to install or key to save.
@@ -45,6 +47,16 @@ Inside the function, `msg.sender` and `walletProxy` both mean your wallet’s re
 ## What to look for in Explorer
 
 Look for a read, a deposit and another read. The second answer is 1 A higher. The ML-DSA balance stays the same.
+
+## See how the next payment works
+
+The same wallet runs a second function to spend 0.5 A from its existing L2 balance. Compare the two different deployed functions and the one account they use.
+
+[Inspect the next function](https://mineez.gcd.ovh/#explorer/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e)
+
+This time the wallet asks the vault to release 0.5 A. The amount leaves L2 and becomes a real test ERC-20 in the wallet on Chiado.
+
+[Inspect a withdrawal of existing A](https://mineez.gcd.ovh/#explorer/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd) · [Chiado Blockscout](https://gnosis-chiado.blockscout.com/tx/0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd)
 
 ## Try a variation
 

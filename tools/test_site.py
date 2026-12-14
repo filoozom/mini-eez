@@ -642,20 +642,47 @@ def exercise(page, base, capture, mode):
         ready(page)
         expect(search).to_have_value("")
         if mode != "anvil":
-            # Compare authority over the next payment using the two actual spending receipts.
-            runs = json.loads((Path(__file__).parent.parent / "docs/chiado-examples.json").read_text())["runs"]
-            for name in ("send", "proxy"):
-                page.goto(base + "#explorer/" + runs[name]["post"])
-                matched(page)
-                page.locator(".control-note a").click()
-                matched(page)
-                if name == "send":
-                    expect(page).to_have_url(base + "#explorer/" + runs["native"]["post"])
-                    expect(page.locator(".detail-title")).to_contain_text("ML-DSA transfer")
-                    expect(page.locator(".l1-receipt .panel-note")).to_contain_text("postSwap")
-                else:
-                    expect(page.locator(".detail-title")).to_contain_text("Wallet proxy transfer")
-                    expect(page.locator(".l1-receipt")).to_contain_text("pay")
+            # Use the same wallet across three contracts. Only the last one
+            # releases tokens. The browser does not need to be connected.
+            series = json.loads((Path(__file__).parent.parent / "docs/chiado-accounts.json").read_text())
+            history = series["runs"]
+            page.goto(base + "#explorer/" + history["proxy"]["post"])
+            matched(page)
+            expect(page.locator(".balance-list")).to_contain_text("0 A → 1 A")
+            page.locator(".control-note a").filter(has_text="Inspect the next function").click()
+            matched(page)
+            expect(page).to_have_url(base + "#explorer/" + history["spend"]["post"])
+            expect(page.locator(".balance-list")).to_contain_text("1 A → 0.5 A")
+            expect(page.locator(".l1-receipt")).to_contain_text("Only the function is new")
+            snap(page, capture, "spend-receipt")
+            page.locator(".l1-receipt a").filter(has_text="Next function").click()
+            matched(page)
+            expect(page).to_have_url(base + "#explorer/" + history["redeem"]["post"])
+            expect(page.locator(".order")).to_contain_text("Released 0.5 A")
+            # Find the five-call exchange from the digest displayed at review.
+            page.goto(base + "#explorer/l2")
+            search.fill(history["swap"]["digest"])
+            expect(page.locator(".explore-row")).to_have_count(1)
+            page.locator(".explore-row").first.click()
+            matched(page)
+            expect(page.locator(".focused details[open]")).to_contain_text(history["swap"]["digest"])
+            expect(page.locator(".signed-calls li")).to_have_count(5)
+            expect(page.locator(".signed-calls")).to_contain_text("amount returned by step 3")
+            page.locator(".focused summary").click()
+            snap(page, capture, "exchange-receipt")
+            page.goto(base + "#explorer/" + history["transfer"]["post"])
+            matched(page)
+            expect(page.locator(".detail-title")).to_contain_text("ML-DSA transfer")
+            expect(page.locator(".l1-receipt .panel-note")).to_contain_text("postSwap")
+            expect(page.locator(".balance-list")).to_contain_text("1 A → 3 A")
+            # The historical guide and the original router stay readable.
+            older = json.loads((Path(__file__).parent.parent / "docs/chiado-examples.json").read_text())["runs"]
+            page.goto(base + "#explorer/" + older["proxy"]["post"])
+            matched(page)
+            page.locator(".control-note a").click()
+            matched(page)
+            expect(page.locator(".detail-title")).to_contain_text("Wallet proxy transfer")
+            expect(page.locator(".l1-receipt")).to_contain_text("pay")
         # A bad L1 response cannot override a verified L2 replay. No submission on retry.
         def damaged(route):
             response = route.fetch()

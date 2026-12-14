@@ -1,6 +1,6 @@
 # Start on MinEEZ
 
-[Open the L2 functions](https://mineez.gcd.ovh/#builder/l2/swap) · [How the ledger works](ROLLUP.md) · [Start from Chiado instead](BUILDER.md)
+[Open the L2 functions](https://mineez.gcd.ovh/#builder/l2/swap) · [Preview the L2 Builder](native-builder.png) · [How the ledger works](ROLLUP.md) · [Start from Chiado instead](BUILDER.md)
 
 Your ML-DSA account can spend test tokens that you already have. Choose a function, enter an amount, then review the operations. The amount, recipient and sequence of calls appear before you sign. Each function creates **one signed L2 transaction**. This deployment publishes it in one Chiado transaction.
 
@@ -24,13 +24,29 @@ Your ML-DSA account can spend test tokens that you already have. Choose a functi
 | [Bring tokens back to L2](https://mineez.gcd.ovh/#builder/l2/return) | A or B in that Chiado proxy | The vault holds the ERC-20s again and the ledger credits the ML-DSA account | The browser key |
 | [Exchange A for B](https://mineez.gcd.ovh/#builder/l2/swap) | A on L2 | B on L2 after an exchange on Chiado | The browser key |
 
+### Five public runs from the same ML-DSA account
+
+The browser account started these steps with 2.5 A on MinEEZ. The wallet’s reusable account held 1 A. The five successful L2 transactions used consecutive nonces 0 through 4. In Explorer, expand the L2 entry to see the signing digest and all calls. You can also search by the digest shown before signing.
+
+| Nonce | What the key authorized | Result | Receipt |
+| ---: | --- | --- | --- |
+| 0 | [Release 0.25 A](https://mineez.gcd.ovh/#explorer/0x2c4ec68a0c0ae59cea3d3a4b482d064efb37a15cdda0294bdec88f79274d73a6) | The key’s Chiado proxy received 0.25 A | [Chiado](https://gnosis-chiado.blockscout.com/tx/0x2c4ec68a0c0ae59cea3d3a4b482d064efb37a15cdda0294bdec88f79274d73a6) |
+| 1 | [Return that 0.25 A](https://mineez.gcd.ovh/#explorer/0xb8188039c4a205f4117ce676a5486f0a6bc6d39ffc6a669e19c66f5b1f63caeb) | The L2 account held 2.5 A again | [Chiado](https://gnosis-chiado.blockscout.com/tx/0xb8188039c4a205f4117ce676a5486f0a6bc6d39ffc6a669e19c66f5b1f63caeb) |
+| 2 | [Exchange 0.5 A](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) | Five calls credited 0.498497514989887775 B on L2 | [Chiado](https://gnosis-chiado.blockscout.com/tx/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf) |
+| 3 | [Withdraw all B](https://mineez.gcd.ovh/#explorer/0x9087a3390830f7726478a4b573d695a6602ccdbc07e605b5ac4e27275f8d8a1f) | The wallet received exactly that amount on Chiado | [Chiado](https://gnosis-chiado.blockscout.com/tx/0x9087a3390830f7726478a4b573d695a6602ccdbc07e605b5ac4e27275f8d8a1f) |
+| 4 | [Send the remaining 2 A](https://mineez.gcd.ovh/#explorer/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) | The wallet’s L2 balance rose from 1 to 3 A. Vault holdings stayed unchanged. | [Chiado](https://gnosis-chiado.blockscout.com/tx/0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900) |
+
+[![Five Chiado calls authorized by one ML-DSA signature](exchange-receipt.png)](https://mineez.gcd.ovh/#explorer/0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf)
+
+[Verify the receipts and signing digests](BUILDER.md#reproduce-the-public-runs). The gateway method is named `postSwap` for all five. Inspect the signed operations to see what the transaction did.
+
 ### Send to a different browser
 
 In the receiving browser, connect the intended wallet and copy the **ML-DSA account** address. In the sending browser choose **Send on MinEEZ**, select another ML-DSA account and paste that address. Compare all 40 hex digits. A valid address alone cannot prove that the recipient holds the key. An [earlier signed transfer](https://gnosis-chiado.blockscout.com/tx/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) moved 2 A between L2 accounts with no vault movement.
 
 ### Choose between the two withdrawals
 
-Choose the wallet for direct control of real test ERC-20s on Chiado. Choose the proxy to keep the browser key in control on Chiado. In the [proxy withdrawal](https://gnosis-chiado.blockscout.com/tx/0xbd9a692603e091c2edef4f95857c63e0ae171671272631391a7d9334a373f612), the key withdrew 0.25 A. In the [return](https://gnosis-chiado.blockscout.com/tx/0x0cf2141e577d6324db1f79bd1c655b05b4fb2e16b3f2faa2fea24a3a9e7e0ccf), it authorized the proxy to approve the vault and deposit that amount. This return path only spends tokens held by that proxy.
+Choose the wallet for direct control of real test ERC-20s on Chiado. Choose the proxy to keep the browser key in control on Chiado. In the [proxy withdrawal](https://gnosis-chiado.blockscout.com/tx/0x2c4ec68a0c0ae59cea3d3a4b482d064efb37a15cdda0294bdec88f79274d73a6), the key withdrew 0.25 A. In the [return](https://gnosis-chiado.blockscout.com/tx/0xb8188039c4a205f4117ce676a5486f0a6bc6d39ffc6a669e19c66f5b1f63caeb), it authorized the proxy to approve the vault and deposit that amount. This return path only spends tokens held by that proxy.
 
 **Clearing site data can permanently lock you out of both the ML-DSA balance and its Chiado proxy.** A different browser gets a different key. Your Ethereum wallet cannot regenerate it.
 

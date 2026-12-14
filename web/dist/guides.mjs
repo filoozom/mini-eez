@@ -13,8 +13,21 @@ export const receipts={
   pay:'0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748'
 }
 
-// These links are filled only after a function has run and settled on Chiado.
-export const demos={}
+// Public Chiado receipts reproduced by web/check-accounts.mjs.
+export const demos={
+  send:'0x36d289155f1c464a4b81d1cc015c47482d0d6c86cd2ff79a94568158568e51f7',
+  check:'0xa9e175de06fa4125ff0e2f9fecba6bb2da7c647e296ac02cf70b6734b3971bc4',
+  proxy:'0xdcc36a8d7dc94d50649b28f04ae4a9a1f8ca8ede307ee3628152acde9d0689b6',
+  spend:'0xfe5fd87f0e941cd99fc1cdb7c094c83ba8b66fa7d8843f7e6d508b9cdb80b49e',
+  redeem:'0x940ba2dac6ffc8ae25a5ce599da7d4ceb6e38ae1825dcac6c09ca6cbd522b3dd',
+  split:'0xf46b2fb02fe1260a3119d9d36f67f801cdb76a0c1325878502be7f4871941e01',
+  withdraw:'0x61610f0b2aaa118ec9bd3656cf842ff96d66fe336f8b27701a5d769ad4273377',
+  release:'0x2c4ec68a0c0ae59cea3d3a4b482d064efb37a15cdda0294bdec88f79274d73a6',
+  return:'0xb8188039c4a205f4117ce676a5486f0a6bc6d39ffc6a669e19c66f5b1f63caeb',
+  swap:'0x55739b36c33b20174f4f43b7d7987fbacd3177ab28187743b7056a7ccafc1cbf',
+  direct:'0x9087a3390830f7726478a4b573d695a6602ccdbc07e605b5ac4e27275f8d8a1f',
+  transfer:'0x2b4c6e12da72a3b567d8e3dd8dc3d9fc2d912212e5e75ac56d8eb5727fd9c900'
+}
 
 export const spending={
   transfer:{
