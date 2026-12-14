@@ -79,6 +79,56 @@ pub fn supply_changes(d: &Deployment, pre: &State, settled: &State) -> Result<Va
     Ok(Value::Array(rows))
 }
 
+/// Enumerate the L2 balances addressed by this batch, then read the actual
+/// replay states. A read, a skipped entry or a round trip can have zero delta.
+pub fn account_balances(calldata: &[u8], pre: &State, settled: &State) -> Result<Value> {
+    use mini_stf::{BRIDGE, LEDGER, abi};
+    use std::collections::BTreeSet;
+    let mut keys = BTreeSet::new();
+    for input in decode_inputs(calldata)? {
+        match input {
+            Input::L2Tx { tx, .. } => {
+                let sender = mini_stf::crypto::address_of(&tx.auth.public_key);
+                for op in &tx.body.ops {
+                    match *op {
+                        Op::Transfer { token, to, .. } => keys.extend([(token, sender), (token, to)]),
+                        Op::BridgeOut { token, .. } | Op::BridgeIn { token, .. } => {
+                            keys.insert((token, sender));
+                        }
+                        Op::L1Call { .. } => {}
+                    }
+                }
+            }
+            Input::L1Call { source, target, data } => {
+                let Some((selector, args)) = data.split_at_checked(4) else { continue };
+                let transfer = target == LEDGER && selector == abi::selector("transfer(address,address,uint256)");
+                let read = target == LEDGER && selector == abi::selector("balanceOf(address,address)");
+                let bridge = target == BRIDGE
+                    && (selector == abi::selector("mint(address,address,uint256)")
+                        || selector == abi::selector("burn(address,address,uint256)"));
+                let args = abi::Args(args);
+                if (transfer || read || bridge)
+                    && let (Some(token), Some(owner)) = (args.address(0), args.address(1))
+                {
+                    keys.insert((token, owner));
+                    if transfer {
+                        keys.insert((token, source));
+                    }
+                }
+            }
+        }
+    }
+    let mut rows = vec![];
+    for (token, owner) in keys {
+        let balance = |state: &State| {
+            state.balance(token, owner).map(|n| n.to_string()).map_err(|_| anyhow::anyhow!("missing balance"))
+        };
+        rows.push(json!({"token":to_l1(token), "address":to_l1(owner),
+            "before":balance(pre)?, "settled":balance(settled)?}));
+    }
+    Ok(Value::Array(rows))
+}
+
 /// Reconstruct the recorded witness. Verify the attestation independently of the L1 receipt.
 pub fn posted(
     pre: &State,

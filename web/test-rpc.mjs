@@ -27,6 +27,19 @@ try {
   assert.match((await outcome.json()).error,/rate limiting/)
   assert.deepEqual(waits,[])
   assert.equal(responses.length,0)
+  const hash='0x'+'01'.repeat(32)
+  const receipt=(query,rpc)=>handle(new Request('https://unused.invalid/api/receipt?'+query),deployment,rpc,null)
+  let queries=0
+  const other=async calls=>{
+    ++queries
+    assert.deepEqual(calls,[['eth_chainId',[]],['eth_getTransactionReceipt',[hash]]])
+    return ['0x27d8',{transactionHash:hash,status:'0x1',logs:[]}]
+  }
+  for(const q of ['', 'tx=0x1234','tx='+hash+'&tx='+hash,'tx='+hash+'&url=bad'])
+    assert.equal((await receipt(q,other)).status,400)
+  assert.equal(queries,0)
+  assert.equal((await receipt('tx='+hash,other)).status,404)
+  assert.equal(queries,1)
 } finally {
   mock.restoreAll()
 }

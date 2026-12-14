@@ -6,6 +6,7 @@
 !dist/architecture.mjs
 !dist/deployment.mjs
 !dist/explorer.mjs
+!dist/receipt.mjs
 !dist/rollup.mjs
 !dist/runtime.mjs
 !dist/ui.mjs

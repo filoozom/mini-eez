@@ -6,6 +6,7 @@ import {networkSession} from './dist/wallet.mjs'
 import {unit} from './dist/ui.mjs'
 import {compile} from './test-compiler.mjs'
 import {examples} from './dist/solidity.mjs'
+import {verifiedReceipt} from './dist/receipt.mjs'
 
 const origin = 'http://127.0.0.1:4189'
 const d = JSON.parse(readFileSync(new URL('../contracts/deployments/web.json',import.meta.url)))
@@ -314,6 +315,15 @@ for(const [example,count] of [['send',3],['proxy',3],['split',5],['withdraw',4],
     review.reads.map(r=>r.value))
   assert.equal(BigInt(state.user.a)-BigInt(before.user.a),['send','split'].includes(example)?unit:0n)
   assert.equal(BigInt(state.proxy.a)-BigInt(before.proxy.a),['proxy','split'].includes(example)?unit:0n)
+  for (const id of ['user','proxy']) {
+    const change=b.balances.find(row=>row.address.toLowerCase()===state[id].address.toLowerCase())
+    if (before[id].a!==state[id].a) assert(change)
+    if (change) assert.deepEqual([change.before,change.settled],[before[id].a,state[id].a])
+  }
+  if(example!=='check'){
+    const temporary=b.balances.find(row=>row.address.toLowerCase()===review.account.toLowerCase())
+    assert.deepEqual([temporary.before,temporary.settled],['0','0'])
+  }
   assert.equal(await onChiado()-walletB,example==='withdraw'?unit:0n)
   assert.ok(state.inventory.every(r=>r.equal))
   if (example==='check') assert.equal(state.root,before.root)
@@ -337,3 +347,32 @@ for(const kind of ['release','return']) {
 }
 assert.equal(submissions,16)
 console.log('PASS  Receipt mismatches rejected and L2 ⇄ Chiado proxy balances reconciled')
+
+for(const b of state.batches){
+  const res=await fetch(origin+'/api/receipt?tx='+b.post)
+  assert.equal(res.status,200)
+  const record=await res.json()
+  const verify=row=>verifiedReceipt(row,b,state.inventory,run)
+  const {events}=await verify(record)
+  assert.equal(events.filter(e=>e.kind==='entry').length,b.entries.length)
+  assert.equal(events.at(-1).kind,'settled')
+  assert.equal(events.filter(e=>e.kind==='posted').length,1)
+  const damage=[
+    row=>row.block++, row=>row.logs.reverse(), row=>row.logs.at(-1).data='0x00',
+    row=>row.logs.find(l=>l.index===events.find(e=>e.kind==='entry').index).data='0x00',
+    row=>row.logs.find(l=>l.index===events.find(e=>e.kind==='posted').index).address=other
+  ]
+  if(b.program) {
+    damage.push(row=>row.logs.find(l=>l.index===b.programLog).topics[3]='0x'+'00'.repeat(32))
+    for (const e of events) if (e.readLog!=null || e.kind==='transfer' || e.kind==='approval')
+      damage.push(row=>row.logs.find(l=>l.index===(e.readLog??e.index)).data='0x'+'ff'.repeat(32))
+  }
+  for(const entry of b.entries) if(entry.consumptionLog!=null)
+    damage.push(row=>row.logs.find(l=>l.index===entry.consumptionLog).topics[1]='0x'+'00'.repeat(32))
+  for(const edit of damage){
+    const changed=structuredClone(record)
+    edit(changed)
+    await assert.rejects(verify(changed),/does not match/)
+  }
+}
+console.log('PASS  Joined all L1 receipts to the L2 replay and rejected mismatched logs, roots and amounts')

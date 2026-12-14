@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync as file} from 'node:fs'
-import {client,snapshot} from './worker/chiado.mjs'
+import {client,handle,snapshot} from './worker/chiado.mjs'
+import {verifiedReceipt} from './dist/receipt.mjs'
 import {runtime} from './dist/runtime.mjs'
 import {examples,liveExample} from './dist/solidity.mjs'
 import {verifiedFunction} from './dist/verification.mjs'
@@ -46,6 +47,13 @@ assert.ok(batch)
 for (const k of ['program','functionAccount','runtimeHash','creationHash','planHash','preRoot','settledRoot'])
   assert.equal(batch[k],example[k],k)
 assert.equal(batch.preRoot,batch.settledRoot)
+assert.equal(batch.walletProxy,example.walletProxy.toLowerCase())
+const evidence=await handle(new Request('https://localhost/api/receipt?tx='+hash),d,rpc,null)
+assert.equal(evidence.status,200)
+const joined=await verifiedReceipt(await evidence.json(),batch,state.inventory,run)
+assert.equal(joined.events.filter(e=>e.readLog!=null).length,2)
+assert.equal(batch.balances.length,2)
+assert(batch.balances.every(row=>row.before===row.settled))
 assert.equal(state.proxy.address,example.walletProxy)
 assert(state.inventory.every(row=>row.covered))
 const owners=[state.proxy.address,example.browser]
@@ -79,7 +87,7 @@ console.log('PASS  Finalized',hash,'· exact creation and runtime bytes · EEZ l
 console.log('PASS  Contract read 0 A and 1 A from two L2 accounts. Root unchanged at',batch.preRoot)
 if(process.argv.includes('--sourcify')){
   assert.equal(await verifiedFunction(batch,run),compiled.input.stdJsonInput.sources['Function.sol'].content)
-  console.log('PASS  Activity shows the verified Function.sol that compiled to this contract')
+  console.log('PASS  Explorer shows the verified Function.sol that compiled to this contract')
   for (const address of [d.functions,functionAccount,program]){
     const response=await fetch('https://sourcify.dev/server/v2/contract/10200/'+address,{signal:AbortSignal.timeout(20000)})
     assert.equal(response.status,200)

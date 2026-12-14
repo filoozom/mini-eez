@@ -293,6 +293,7 @@ impl Follower {
             report["gasUsed"] = json!(as_u64(&receipt["gasUsed"])?);
             report["settledRoot"] = json!(on_l1);
             report["supply"] = crate::explain::supply_changes(&self.d, &self.state, &state)?;
+            report["balances"] = crate::explain::account_balances(cd, &self.state, &state)?;
             reports.push(report, witness);
         }
 

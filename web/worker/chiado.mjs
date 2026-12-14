@@ -131,12 +131,56 @@ export async function snapshot(rpc, d, wallet, intent, tag='latest') {
   return data
 }
 
+// An explorer detail request reads one canonical Chiado transaction. Only
+// receipts carrying a BrowserBatch from this deployment may leave the API.
+// The browser binds the returned logs to the batch it replayed separately.
+async function batchReceipt(rpc,d,id) {
+  const [chain,receipt]=await rpc([['eth_chainId',[]],['eth_getTransactionReceipt',[id]]])
+  const gateways=[d.gateway,d.payments,d.builder,d.functions].filter(Boolean).map(s=>s.toLowerCase())
+  if(Number(chain)!==10200 || d.chainId!==10200) throw new Error('Wrong chain.')
+  if(receipt.transactionHash!==id || Number(receipt.status)!==1 || !Array.isArray(receipt.logs) ||
+     !receipt.logs.some(l=>l.topics[0]===topic && gateways.includes(l.address.toLowerCase()) && !l.removed))
+    return reply({error:'No MinEEZ batch in this receipt.'},404)
+  const block=Number(receipt.blockNumber)
+  if(!Number.isSafeInteger(block) || block<d.registrationBlock || !hash(receipt.blockHash))
+    throw new Error('Invalid block.')
+  const [tx,header]=await rpc([
+    ['eth_getTransactionByHash',[id]],['eth_getBlockByNumber',[quantity(block),false]]
+  ])
+  const bytes=s=>typeof s==='string' && /^0x(?:[\da-f]{2})*$/i.test(s)
+  const number=s=>typeof s==='string' && /^0x[\da-f]{1,64}$/i.test(s)
+  if(tx.hash!==id || header.hash!==receipt.blockHash || tx.blockHash!==header.hash ||
+     Number(header.number)!==block || Number(tx.blockNumber)!==block ||
+     !addr(tx.from) || !addr(tx.to) || tx.from!==receipt.from || tx.to!==receipt.to ||
+     ![header.timestamp,tx.value,tx.nonce,receipt.gasUsed,receipt.effectiveGasPrice].every(number) ||
+     !bytes(tx.input) || tx.transactionIndex!==receipt.transactionIndex ||
+     header.transactions[Number(tx.transactionIndex)]!==id) throw new Error('Transaction mismatch.')
+  let previous=-1
+  const logs=receipt.logs.map(l=>{
+    const index=Number(l.logIndex)
+    if(l.removed || !addr(l.address) || l.transactionHash!==id || l.blockHash!==header.hash ||
+       Number(l.blockNumber)!==block || !Number.isSafeInteger(index) || index<=previous ||
+       !Array.isArray(l.topics) || !l.topics.every(hash) || !bytes(l.data)) throw new Error('Log mismatch.')
+    previous=index
+    return {index,address:l.address,topics:l.topics,data:l.data}
+  })
+  return reply({chainId:10200,hash:id,block,blockHash:header.hash,timestamp:Number(header.timestamp),
+    from:tx.from,to:tx.to,nonce:Number(tx.nonce),method:tx.input.slice(0,10),inputBytes:(tx.input.length-2)/2,
+    value:String(BigInt(tx.value)),gasUsed:String(BigInt(receipt.gasUsed)),
+    gasPrice:String(BigInt(receipt.effectiveGasPrice)),logs})
+}
+
 export async function handle(request, deployment, rpc, sign) {
   const url = new URL(request.url)
   if (!deployment) return reply({error:'Chiado is not configured.'},503)
   const wallet = url.searchParams.get('wallet')
   if (wallet !== null && !addr(wallet)) return reply({error:'Invalid wallet address.'},400)
   try {
+    if (url.pathname==='/api/receipt' && request.method==='GET'){
+      const id=url.searchParams.get('tx')
+      if(url.searchParams.size!==1 || !hash(id)) return reply({error:'Expected one transaction hash.'},400)
+      return await batchReceipt(rpc,deployment,id.toLowerCase())
+    }
     if (url.pathname === '/api/attester' && request.method === 'GET') {
       if (!sign) return reply({error:'Read-only. Signing is disabled on this server.'},503)
       // Check the configured attester without signing a message.

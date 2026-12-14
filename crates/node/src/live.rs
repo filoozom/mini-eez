@@ -101,7 +101,8 @@ impl Session {
                 .iter()
                 .map(as_b256)
                 .collect::<Result<Vec<_>>>()?;
-            let event = mini_codec::decode_browser_batch(&topics, &as_bytes(&log["data"])?)
+            let event_data = as_bytes(&log["data"])?;
+            let event = mini_codec::decode_browser_batch(&topics, &event_data)
                 .map_err(|e| anyhow::anyhow!("gateway event: {e}"))?;
             let b = mini_codec::decode_post_and_verify_batch(&event.post)
                 .map_err(|e| anyhow::anyhow!("gateway post: {e}"))?;
@@ -154,13 +155,26 @@ impl Session {
             }
             if crate::program::factory(d, gateway) {
                 crate::program::annotate(d, log, &log["program"], event.wallet, &b.callData, &mut trace)?;
+                trace["programLog"] = json!(as_u64(&log["program"]["logIndex"])?);
+                trace["programNonce"] = json!(as_b256(&log["program"]["topics"][3])?);
+                trace["programDataHash"] = json!(mini_codec::keccak256(as_bytes(&log["program"]["data"])?));
             }
             trace["wallet"] = json!(event.wallet);
+            if !d.json["payments"].is_null() {
+                trace["walletProxy"] = json!(d.wallet_account(event.wallet)?);
+            }
             trace["post"] = json!(post);
             trace["block"] = json!(block);
             trace["blockHash"] = json!(as_b256(&log["blockHash"])?);
+            trace["gatewayLog"] = json!(as_u64(&log["logIndex"])?);
+            trace["gatewayDataHash"] = json!(mini_codec::keccak256(&event_data));
+            // Equality with spec_batch above establishes one rollup, no blobs
+            // and blockNumber = 0 (empty custom data). BatchPosted carries this
+            // shared input, distinct from the final attester digest.
+            trace["sharedPublicInput"] = json!(mini_codec::batch_shared_public_input(&b, &[], &[&[]], gateway));
             trace["settledRoot"] = json!(event.settledRoot);
             trace["supply"] = explain::supply_changes(d, &self.state, &out.post_state)?;
+            trace["balances"] = explain::account_balances(&b.callData, &self.state, &out.post_state)?;
             batches.push(trace);
             self.state = out.post_state;
         }
