@@ -12,9 +12,15 @@ export function networkSession(deployment, run, options={}) {
   // Preserve the original storage namespace. A key check must never create a new account.
   const storageKey = () => 'eez-mini:account:' + deployment.vault + ':' + wallet.toLowerCase()
   const storedSeed = () => options.seed ?? localStorage.getItem(storageKey())
+  function keyProblem() {
+    try {
+      if (wallet && seed && storedSeed() === seed) return ''
+    } catch { return 'Site storage is unavailable. Check your browser settings before using this L2 account.' }
+    return 'The saved L2 key changed or is missing. Reconnect and compare your L2 address.'
+  }
   function requireSavedKey() {
-    if (!wallet || !seed || storedSeed() !== seed)
-      throw new Error('The saved L2 key changed or is missing. Reconnect and compare your L2 address.')
+    const problem = keyProblem()
+    if (problem) throw new Error(problem)
   }
   async function checkKey() {
     requireSavedKey()
@@ -37,7 +43,7 @@ export function networkSession(deployment, run, options={}) {
   function restore() {
     try {
       const saved = JSON.parse(globalThis.sessionStorage?.getItem(pendingKey()) || 'null')
-      if (saved && ['deposit','fund','swap','demo'].includes(saved.kind) &&
+      if (saved && ['deposit','fund','swap','demo','transfer'].includes(saved.kind) &&
           /^[1-9]\d{0,24}$/.test(saved.amount) && BigInt(saved.amount) <= 10n**24n &&
           [saved.hash,saved.expected].every(s => /^0x[\da-f]{64}$/i.test(s))) return saved
     } catch { /* Ignore invalid or unavailable tab storage. */ }
@@ -150,7 +156,24 @@ export function networkSession(deployment, run, options={}) {
     throw new Error('Still waiting for the receipt. Check the pending transaction again before submitting another.')
   }
 
-  async function post(kind, amount, progress) {
+  // Return the normalized, immutable intent used for the confirmation screen. This
+  // check stays local and does not sign, even when the recipient has no history.
+  async function reviewTransfer(amount, token, to) {
+    requireSavedKey()
+    if (pending || state?.readOnly || !state?.user) throw new Error('Sending is unavailable right now.')
+    if (!address(to)) throw new Error('Paste a full MinEEZ L2 address (0x and 40 hex digits).')
+    if (wallet.toLowerCase() === to.toLowerCase() || state.batches.some(b=>b.wallet.toLowerCase() === to.toLowerCase()))
+      throw new Error('This is a Chiado wallet address. Copy the recipient’s MinEEZ L2 address.')
+    if (!['A','B'].includes(token)) throw new Error('Choose token A or B.')
+    if (!amount || amount <= 0n || amount > 10n**24n)
+      throw new Error('Enter a positive amount up to 1,000,000 with at most 18 decimals.')
+    if (amount > BigInt(state.user[token.toLowerCase()])) throw new Error('Insufficient token ' + token + ' balance.')
+    const intent = {kind:'transfer',user:state.user.address,root:state.root,amount:String(amount),token,to}
+    const checked = await run({action:'reviewTransfer',intent,snapshot:{root:state.root,demo:snapshot.demo}})
+    return Object.freeze({...intent,to:checked.to})
+  }
+
+  async function post(kind, amount, progress, transfer) {
     if (pending) return track(progress)
     if (state?.readOnly) throw new Error('Signing is disabled on this server.')
     if (!wallet || !state) throw new Error('Connect a wallet to post on Chiado.')
@@ -163,9 +186,13 @@ export function networkSession(deployment, run, options={}) {
     const root = await ensureWallet()
     if (root !== state.root) throw new Error('Rollup state changed. Refresh balances first.')
     if (!['fund','demo'].includes(kind)) requireSavedKey()
-    const output = quote(amount,state.pool).toString()
-    const intent = {kind,amount:String(amount),root:state.root,user:state.user.address,quote:output}
-    const request = {intent,snapshot:{root,demo:snapshot.demo,quote:output}}
+    if (kind === 'transfer' && (transfer?.kind !== kind || transfer.user !== state.user.address ||
+        transfer.amount !== String(amount) || transfer.root !== root))
+      throw new Error('Account or balance changed. Review the transfer again.')
+    const intent = kind === 'transfer' ? transfer : {
+      kind,amount:String(amount),root,user:state.user.address,quote:quote(amount,state.pool).toString()
+    }
+    const request = {intent,snapshot:{root,demo:snapshot.demo,quote:intent.quote}}
     progress('Building the batch and witness in your browser.')
     const {witness} = await run({action:'build',...request})
     progress('Checking the witness with the test attester.')
@@ -184,7 +211,8 @@ export function networkSession(deployment, run, options={}) {
     return track(progress)
   }
 
-  return {connect, disconnect, refresh, checkKey, post, get wallet(){ return wallet },get newKey(){return newKey},
+  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, post,
+    get wallet(){return wallet},get newKey(){return newKey},
     get pending(){return pending?.hash},
     get pendingAction(){return pending && {action:pending.kind,n:BigInt(pending.amount)}}}
 }

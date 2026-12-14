@@ -134,3 +134,49 @@ for (const offset of [1,9,29,37,69,89,113,(witness.length-2)/2-1]) {
   assert.equal(response.status,422,'rejected witness mutation at byte '+offset)
 }
 console.log('PASS  Signing boundary rejected mismatched roots, accounts, inputs, proof and mutated domain fields')
+
+// Same gas payer, independent browser keys. Only the L2 balances and nonce change.
+const recipientRun = runtime(new WebAssembly.Module(readFileSync(new URL('dist/mini.wasm',import.meta.url))))
+const recipient = networkSession({...d,localTest:true},recipientRun,
+  {origin,provider,seed:'0x'+'22'.repeat(32),headers:{Origin:origin}})
+const receiving = await recipient.connect()
+const to = receiving.user.address
+assert.notEqual(to,second.user.address)
+assert.equal(receiving.demo.address,second.demo.address)
+const flipCase = to.slice(2).replace(/[a-f]/i,c=>c===c.toLowerCase()?c.toUpperCase():c.toLowerCase())
+for (const invalid of ['0x1234','0x'+'00'.repeat(20),wallet,user,second.user.address,second.demo.address,
+    d.gateway,d.tokenA,d.eez,'0x'+flipCase])
+  await assert.rejects(session.reviewTransfer(unit,'A',invalid))
+for (const invalid of [0n,-1n,BigInt(second.user.a)+1n,10n**24n+1n])
+  await assert.rejects(session.reviewTransfer(invalid,'A',to))
+await assert.rejects(session.reviewTransfer(unit,'X',to))
+const payment = await session.reviewTransfer(unit,'A',to.toLowerCase())
+assert.equal(payment.to,to)
+assert.ok(Object.isFrozen(payment))
+const prepared = run({action:'build',intent:payment,snapshot:{root:second.root,demo:second.demo.address}})
+const requestTransfer = changes=>send({intent:{...payment,...changes},witness:prepared.witness})
+assert.equal((await requestTransfer({})).status,200)
+for (const change of [{to:'0x'+'13'.repeat(20)},{token:'B'},{amount:'42'},{user:to}])
+  assert.equal((await requestTransfer(change)).status,422)
+for (const change of [{to:'invalid'},{to:wallet},{token:'X'}])
+  assert.equal((await requestTransfer(change)).status,400)
+assert.equal((await send({intent:payment,witness})).status,422)
+assert.equal(submissions,4)
+for (const [symbol,n] of [['A',7n*unit],['B',unit/2n]]) {
+  const transfer = await session.reviewTransfer(n,symbol,to)
+  state = await session.post('transfer',n,()=>{},transfer)
+  const credit = await recipient.refresh()
+  const key = symbol.toLowerCase()
+  assert.equal(credit.root,state.root)
+  assert.equal(BigInt(second.user[key])-BigInt(state.user[key]),n)
+  assert.equal(BigInt(credit.user[key])-BigInt(receiving.user[key]),n)
+  assert.deepEqual(state.inventory,second.inventory)
+  assert.deepEqual(state.pool,second.pool)
+  const [entry] = state.batches.at(-1).entries
+  assert.ok(entry.effective && entry.success)
+  assert.equal(entry.sender.toLowerCase(),second.user.address.toLowerCase())
+  assert.deepEqual(entry.steps,[{op:'Transfer',to:to.toLowerCase(),token:d['token'+symbol].toLowerCase(),amount:String(n)}])
+}
+await assert.rejects(session.post('transfer',unit,()=>{},payment),/changed/)
+assert.equal(submissions,6)
+console.log('PASS  A and B transferred to another profile with the same wallet, vault and pool unchanged')

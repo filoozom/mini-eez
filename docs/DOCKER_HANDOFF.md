@@ -156,6 +156,28 @@ storage. The same wallet on localhost and on the public domain will see differen
 L2 accounts. Clearing storage loses access. The L1 contract tab follows the
 Ethereum address across browsers.
 
+## Update an existing signed installation
+
+Use the same Compose project, public origin and attester file as the running stack.
+The [signing setup](#enable-signing-only-on-an-authorized-host) defines `mini_signed`.
+From a clean checkout of `main`, review the incoming changes and rebuild the website,
+API and signer together. The transfer operation uses the existing gateway and rollup.
+
+```bash
+git pull --ff-only
+export MINI_PUBLIC_ORIGIN=https://mineez.gcd.ovh
+mini_signed up --build --wait
+mini_signed ps
+curl -fsS https://mineez.gcd.ovh/api/attester
+curl -fsS https://mineez.gcd.ovh/transfer.mjs | grep setupTransfer
+```
+
+For a keyless installation use `mini_compose` instead and skip the attester check.
+Reload the dApp without clearing site storage. Connect the same wallet, compare the
+full **L2 account** address and choose **Check key**. A keyless host supports these
+checks. [Sending tokens](../web/README.md#send-test-tokens-between-browsers) requires
+the signing overlay. No new contracts, public L2 RPC or key migration are needed.
+
 ## Before exposing the site
 
 - Compose has no ChatGPT dependency or visitor login. The Caddy example makes the

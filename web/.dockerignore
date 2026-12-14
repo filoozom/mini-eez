@@ -12,6 +12,7 @@
 !dist/wallet.mjs
 !dist/index.html
 !dist/styles.css
+!dist/transfer.mjs
 !dist/mini.wasm
 !dist/layers.svg
 !dist/mark.svg

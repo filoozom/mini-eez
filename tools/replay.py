@@ -96,6 +96,8 @@ def title(batch):
     if len({e["kind"] for e in entries}) > 1:
         return "Mixed batch"
     names = [method(s) for e in entries for s in e["steps"]]
+    if len(entries) == 1 and entries[0]["kind"] == "immediate" and names == ["Transfer"]:
+        return "L2 transfer"
     if names == ["releaseToProxy", "approve", "swapExactIn", "approve", "pull"]:
         return "L2 round trip"
     if names == ["releaseToProxy", "approve", "swap", "approve", "pull"]:

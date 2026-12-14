@@ -7,7 +7,7 @@ poster (`bindMsgSenderInPublicInput = true`).
 
 **[Website preview](docs/website.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
 
-**Status, 12 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
+**Status, 14 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
 The website runs the Rust builder in WebAssembly. An optional service verifies
 the witness and signs with the registered test attester. Your browser wallet posts to
 the gateway and pays Chiado gas. Use test tokens only. L2 users sign with ML-DSA-44.
@@ -29,10 +29,16 @@ The default stack needs no keys, login, build toolchain or extra checkout. It se
 the checked-in WASM, replays Chiado events in your browser and checks the resulting root. Stop it with
 `docker compose --env-file /dev/null -f docker-compose.yaml down`.
 
+Connect your wallet and select **L2 account** to see [your full MinEEZ address](docs/identity.png).
+**Check key** signs and verifies a local test message without gas. Compare the address
+with the one you saved. The same Ethereum wallet gets a different L2 key in another
+browser profile. Clearing site data loses the key. The **L1 contract** tab has its own balance.
+
 For wallet transactions, the operator must first [enable the registered attester](docs/DOCKER_HANDOFF.md#enable-signing-only-on-an-authorized-host).
-Choose **+ Add test A**, approve the deposit, then **Swap A for B** and approve the swap.
-Each action uses one wallet transaction. The L1 contract tab has its own balance. Clearing
-site storage loses the L2 test key in this browser.
+Choose **+ Add test A**, approve the deposit, then **Swap A for B** to try a swap.
+To [send A or B between browsers](web/README.md#send-test-tokens-between-browsers), copy
+the receiving browser’s L2 address and choose **Send** in the original browser.
+Each action uses one wallet transaction.
 
 [Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
 with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's

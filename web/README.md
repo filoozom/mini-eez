@@ -23,8 +23,9 @@ are public. Use test tokens only.
   After settlement, choose **Swap A for B** and approve the swap. Each approval is a
   zero-value transaction to the [gateway](https://gnosis-chiado.blockscout.com/address/0xe4F988e289770407BbE39e303F48C6709F6bEA6e).
   Check the network and gateway in the wallet. A mined revert still costs test gas.
-- **Activity.** Open a batch to see calls, amounts, root changes, the attester, public
-  inputs and transaction links.
+- **Activity.** Paste a full L2 address to find transfers involving that account.
+  Open a batch to see calls, amounts, root changes, the attester, public inputs and
+  transaction links.
   Exported JSON also works with `python3 tools/replay.py <file> --html replay.html`.
 
 The L2 test key is a random ML-DSA-44 seed in local storage, scoped to this site,
@@ -36,6 +37,32 @@ is accessible to scripts on this origin. Use only test tokens and a trusted buil
 The separate L1 contract account is determined by the
 wallet address and the gateway. It retains its balance across devices. The pool supports
 the A to B demo only. Test balances have no redemption value.
+
+## Send test tokens between browsers
+
+These [identity](../docs/identity.png) and [transfer review](../docs/transfer.png)
+screenshots use disposable accounts on a local test chain.
+
+1. In the **receiving browser**, open the dApp, connect a wallet, select **L2 account**
+   and use **Check key**. Copy **Your L2 address** with **Copy address**. The account
+   can receive tokens before it has made a deposit. The receiver pays no gas.
+2. In the **original browser**, check the sender’s address and balance. Choose
+   **Send**, paste the recipient’s MinEEZ L2 address and enter an amount of A or B.
+   The maximum per transfer is 1,000,000 tokens with up to 18 decimal places.
+3. Choose **Review transfer**. Compare both full addresses and the exact amount.
+   Reviewing and cancelling here are local. A valid address alone cannot establish
+   who holds its key. An Ethereum wallet address has the same shape and can leave
+   funds inaccessible. Use only the copied L2 address.
+4. Choose **Sign & send**, then approve the Chiado transaction to pay test gas.
+   After settlement, choose **Refresh** in the receiving browser. Check **Activity**
+   for the sender, recipient and amount.
+
+The browser signs one ML-DSA-44 transfer covering the recipient, token, amount,
+nonce and deployment. The test attester verifies it before the wallet prompt.
+Declining that prompt cannot revoke the L2 signature. The deployed gateway’s
+`postSwap` method accepts a single immediate L2 transaction. A direct transfer
+only updates the two L2 balances and the sender’s nonce. It makes no pool or
+vault calls, grants no token allowances and charges no swap fee.
 
 ## What happens when you click Swap
 
@@ -141,31 +168,48 @@ plus the WASI target. The WASM build is independent of the offline Forge fixture
 rustup target add wasm32-wasip1
 web/build.sh
 WITH_WEB=1 tools/verify.sh       # includes the WASM rebuild, proof and replay tests
-e2e/web.sh --test                # four disposable Anvil transactions and independent replay
+e2e/web.sh --test                # six disposable Anvil transactions and independent replay
 ```
 
 For interactive testing run `e2e/web.sh` without `--test`. This starts a private
 Anvil chain at port 18845 and a server at port 4189. In a separate terminal run
 `python3 tools/test_site.py --anvil` with Playwright and Chromium installed.
-The test injects a wallet restricted to this Anvil instance. `CHROMIUM_BIN` can
+The test injects a wallet restricted to this Anvil instance. It uses two isolated
+browser profiles with the same Ethereum account to check key persistence, transfer
+review, A and B balances and receipt recovery after a reload. `CHROMIUM_BIN` can
 select a local Chromium executable. Never import public Anvil keys into a funded wallet.
 
-Two operator-only checks use the protected local test attester. Both leave public
-chain state unchanged. The first uses `eth_call` for one signed deposit. The second
-requires a fresh Anvil fork at the given block and posts only to loopback.
+### Test sends against the deployed gateway
+
+The following test runs a fresh Anvil fork of finalized Chiado state. It exercises
+the deployed gateway with two deposits, two swaps and two L2 transfers. Use
+`--test-signer` to install a public test signer only in the isolated fork.
+The native follower needs a temporary manifest with that same test address. Leave
+the checked-in manifest unchanged. Stop the fork when the test finishes.
 
 ```bash
-node web/check-chiado.mjs --simulate
 anvil --silent --host 127.0.0.1 --port 18865 --chain-id 10200 --accounts 0 \
   --fork-url https://rpc.chiadochain.net --fork-block-number 24440333 --no-storage-caching
 # In a second terminal
-node web/test-fork.mjs
+node web/test-fork.mjs --test-signer
 out=$(mktemp -d)
-MINI_L1_RPC=http://127.0.0.1:18865 MINI_DEPLOYMENTS=contracts/deployments/chiado.json \
+jq '.proofSigner="0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"' contracts/deployments/chiado.json > "$out/deployment.json"
+MINI_L1_RPC=http://127.0.0.1:18865 MINI_DEPLOYMENTS="$out/deployment.json" \
   target/release/mini-node history --export-witnesses "$out/batches" > "$out/history.json"
 python3 tools/replay.py "$out/history.json" --html "$out/replay.html"
 guest/scripts/run-emu.sh "" "$out/batches"    # requires the built guest and Zisk emulator
 ```
+
+For an operator test with the registered signer, omit `--test-signer` and point
+`MINI_DEPLOYMENTS` at `contracts/deployments/chiado.json`. This mode and the
+separate `node web/check-chiado.mjs --simulate` deposit simulation require the
+protected test attester file. They leave public chain state unchanged.
+
+To reproduce the deployed gateway creation code, build `script/Gateway.s.sol`
+from `contracts/` with `FOUNDRY_BYTECODE_HASH=none FOUNDRY_EVM_VERSION=osaka`
+and solc 0.8.34. The constructor arguments are the vault, AMM, token A, token B
+and proof system addresses in that order. The default local build adds compiler
+metadata hashes that change the bytecode length.
 
 ## Service and keys
 

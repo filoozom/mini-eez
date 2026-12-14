@@ -38,6 +38,12 @@ class ReplayTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(__file__).resolve().parents[1] / "docs/demo.json"
 
+    def test_direct_transfer(self):
+        step = {"op": "Transfer", "token": "token-b", "amount": "1", "to": "0x" + "ab"*20}
+        entry = {"kind": "immediate", "effective": True, "steps": [step]}
+        self.assertEqual(replay.title({"entries": [entry]}), "L2 transfer")
+        self.assertIn("0.000000000000000001 B", replay.describe(step, {"token-b": "B"}))
+
     def test_integer_amounts(self):
         self.assertEqual(replay.amount("1"), "0.000000000000000001")
         self.assertEqual(replay.amount("99600698103990321649"), "99.600698103990321649")

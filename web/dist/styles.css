@@ -131,6 +131,7 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 #identity-origin,#account-state { color: var(--muted); font-size: .9rem }
 #account-id { display: block; font-size: .95rem; line-height: 1.55; margin-top: .32rem; overflow-wrap: anywhere; user-select: all }
 #identity .actions { gap: .6rem }
+#send-tokens { gap: .4rem }
 #key-result { flex: 1 0 100%; font-size: .91rem }
 #key-result:empty { display: none }
 .key-error { color: #b13626 }
@@ -171,6 +172,10 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 .terms .row span:first-child { color: var(--muted) }
 .terms .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 #progress { margin: .6rem .5rem 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere }
+#identity #transaction-status { flex: 1 0 100%; min-width: 0 }
+#identity #transaction-status:has(#progress:empty):has(button[hidden]) { display: none }
+#identity #progress { margin: 0 }
+#identity #check-pending { width: auto; margin-top: .65rem }
 #validation:not(:empty), #fund-validation:not(:empty), #failure { color: #b13626; margin-block: 1rem; font-size: .94rem; overflow-wrap: anywhere }
 #failure { padding: 1.25rem; border: 1px solid #f3c59f; background: #fff7eb; border-radius: 14px }
 #failure p { margin-bottom: .5rem }
@@ -201,7 +206,7 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 .stats b.good { color: var(--green) }
 /* Explorer */
 .search-bar { margin-block: 2rem 1.25rem }
-input[type=search],#fund-amount { padding: .75rem 1rem; border: 1px solid #cdd8e9; border-radius: 9px; background: white; font-size: 1rem; line-height: 1.3 }
+input[type=search],#fund-amount,#send input { padding: .75rem 1rem; border: 1px solid #cdd8e9; border-radius: 9px; background: white; font-size: 1rem; line-height: 1.3 }
 input[type=search] { flex: 1; max-width: 500px }
 .inventory { margin-top: 1.7rem; align-items: start; flex-wrap: wrap }
 .inventory:empty { display: none }
@@ -233,6 +238,27 @@ dialog .row { margin-bottom: 1rem }
 .close:hover { background: var(--bg) }
 dialog form,dialog .actions { margin-top: 1.2rem }
 #fund-amount { display: block; width: 100%; margin: .5rem 0 1.1rem }
+#send { width: min(508px,94%) }
+#send .row { margin-bottom: 0 }
+#send .tabs { display: flex; margin-block: 1.2rem }
+#send .tabs button { display: flex; align-items: center; gap: .5rem; justify-content: center }
+#send .coin { height: 23px; width: 23px; font-size: .85rem }
+#send label { font-weight: 550 }
+#send input { width: 100%; margin-block: .45rem }
+#send-to { font-family: var(--mono) }
+#send-tip,#send-balance,#send-review p { font-size: .93rem; line-height: 1.5; color: var(--muted) }
+#send-balance { overflow-wrap: anywhere }
+#send-error { color: #b13626; margin-top: .75rem; font-size: .94rem }
+#review-transfer { margin-top: .65rem }
+#send-total { font-size: 2rem; font-weight: 620; letter-spacing: -.05em; margin: .8rem 0; overflow-wrap: anywhere }
+#send-review dl { border-block: 1px solid var(--line); padding-block: 1rem }
+#send-review dt { color: var(--muted); font-size: .9rem; margin-bottom: .2rem }
+#send-review dt:not(:first-child) { margin-top: .8rem }
+#send-review dd,.recipient-id { font: .9rem/1.5 var(--mono); overflow-wrap: anywhere }
+.recipient-id { display: block; margin: .2rem 0 .75rem }
+#send-review p { margin-top: .9rem }
+#send-review .account-note { color: #374e76 }
+#confirm-transfer { flex-grow: 1 }
 #toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; padding: .7rem 1rem; border-radius: 8px; z-index: 5; box-shadow: 0 3px 20px #0001; width: max-content; max-width: 95% }
 @media (max-width: 1080px) {
   .wrap { width: 90% }
@@ -265,6 +291,7 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   #identity { padding: 1rem }
   #account-id { font-size: .88rem }
   #identity .button { padding: .5rem .72rem; font-size: .87rem; min-height: 40px }
+  #identity #send-tokens { min-width: 0 }
   .signers { grid-template-columns: 1fr; gap: 1.15rem; margin-top: 1rem }
   .topbar { display: grid; grid-template-columns: auto 1fr; min-height: 0; row-gap: 0 }
   .tools { margin-left: auto; grid-area: 1 / 2 }
@@ -318,7 +345,16 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   input[type=search] { flex-basis: 190px }
   dialog { padding: 1.2rem }
 }
+@media (max-width: 450px) {
+  /* Wrap the 40 hex digits in two groups of 20 after the 0x prefix. */
+  #account-id,#send-review dd,.recipient-id { max-width: 22.2ch }
+}
 @media (max-width: 415px) {
+  #identity .actions { gap: .4rem; width: 100% }
+  #identity .actions .button { padding-inline: .35rem; flex: 1 1 auto; white-space: nowrap; gap: .3rem }
+  #identity .actions svg { display: none }
+  #send .tabs button { padding-inline: .35rem; gap: .35rem }
+  #send .actions .button { padding-inline: .85rem }
   #amount, #quote { font-size: clamp(1.3rem,6.65vw,1.7rem) }
   #quote.long-quote { font-size: clamp(1rem,5.1vw,1.35rem) }
   .terms .row span:last-child { white-space: nowrap }

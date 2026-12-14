@@ -23,7 +23,7 @@ def prepare(work):
         shutil.copyfile(ROOT / path, work / path)
     dist = work / "web/dist"
     dist.mkdir()
-    for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs"]:
+    for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs", "transfer.mjs"]:
         shutil.copyfile(ROOT / "web/dist" / path, dist / path)
     d = json.loads((ROOT / "contracts/deployments/chiado.json").read_text())
     # Public disposable scalar 1. Its public address only exists in the test copy.

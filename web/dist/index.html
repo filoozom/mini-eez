@@ -108,18 +108,19 @@
           <div>
             <div class="eyebrow"><span class="slashes"></span>Testnet only</div>
             <h2>Accounts &amp; limits</h2>
-            <p class="lead">Try the faucet and swap test A for B. These tokens have no redemption value. Wallet addresses and batch contents are public.</p>
+            <p class="lead">Get test A, swap it for B or send either token to another L2 account. These tokens have no redemption value. Wallet addresses and batch contents are public.</p>
           </div>
           <div class="questions">
             <details open><summary>Does my account follow my wallet?</summary>
               <p><strong>L2 account.</strong> MinEEZ generates a random key for each connected wallet and stores it in this browser profile on this site. Reloading keeps it. The same wallet in another browser, profile or domain gets a different L2 address.</p>
               <p>Connect and compare <strong>Your L2 address</strong> with the address you saved. <strong>Check key</strong> tests whether the key for the displayed address can still sign locally. It costs no gas.</p>
+              <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Choose <strong>Send</strong> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
               <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
               <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
             </details>
             <details><summary>How does ML-DSA work here?</summary>
               <p>ML-DSA-44 is a post-quantum digital signature scheme. MinEEZ derives your L2 address from the public key. It looks like an Ethereum address, but the keys are independent.</p>
-              <p>For an L2 swap the browser signs the instructions, including the amount and pool minimum, for this rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
+              <p>For a transfer, the browser signs the token, amount and recipient. For a swap, it signs five calls including the pool minimum. Each signature covers the rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
               <p>Faucet deposits and L1 contract swaps use the gateway without an ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole is not post-quantum.</p>
             </details>
             <details><summary>What runs in this tab?</summary>
@@ -135,7 +136,7 @@
     </section>
     <section id="swap" class="app-page wrap" hidden>
       <div class="page-title">
-        <div><div class="eyebrow"><span class="slashes"></span>Rollup dApp</div><h1>Swap tokens</h1></div>
+        <div><div class="eyebrow"><span class="slashes"></span>Rollup dApp</div><h1>Swap &amp; send</h1></div>
         <div class="actions" id="wallet-tools">
           <button class="button light small" id="refresh">Refresh</button>
           <button class="button dark small" id="wallet">Connect wallet</button>
@@ -153,6 +154,9 @@
         <div class="actions">
           <button type="button" class="button light small" id="copy-address">Copy address</button>
           <button type="button" class="button light small" id="check-key" title="Sign and verify a local test message without gas">Check key</button>
+          <button type="button" class="button primary small" id="send-tokens" aria-haspopup="dialog">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>Send
+          </button>
         </div>
         <p id="key-result" role="status"></p>
       </section>
@@ -192,8 +196,10 @@
             <p id="signing-notice" hidden>Clicking Swap signs the L2 order and sends it to the attester. Declining the wallet prompt stops your wallet from posting, but cannot revoke that L2 signature.</p>
             <button class="button primary wide" id="submit-swap" disabled>Loading rollup…</button>
           </form>
-          <div id="progress" role="status" aria-live="polite"></div>
-          <button id="check-pending" type="button" class="button light wide" hidden>Check pending transaction</button>
+          <div id="transaction-status">
+            <div id="progress" role="status" aria-live="polite"></div>
+            <button id="check-pending" type="button" class="button light wide" hidden>Check pending transaction</button>
+          </div>
         </div>
         <div class="trace-panel">
           <div class="row"><h2 id="trace-title">Transaction path</h2><span class="tag" id="trace-status">Preview</span></div>
@@ -218,7 +224,7 @@
       <p class="lead" id="activity-intro"></p>
       <div class="row inventory" id="inventory"></div>
       <div class="row search-bar">
-        <input type="search" id="search" placeholder="Find a transaction, block or root" autocomplete="off" aria-label="Search for a transaction hash, block or root">
+        <input type="search" id="search" placeholder="Search by address, transaction, block or root" autocomplete="off" aria-label="Search by address, transaction hash, block or root">
         <button type="button" class="button small light" id="download" disabled>Export JSON</button>
       </div>
       <div id="batches"></div>
@@ -229,7 +235,7 @@
     <div class="wrap footer-row">
       <a class="brand" href="#overview"><img src="mark.svg" alt="" width="26" height="26"><b>Min<span>EEZ</span></b></a>
       <span>Experimental rollup · Test tokens only</span>
-      <a href="#architecture">Architecture</a><a href="#swap">Swap</a><a href="#activity">Activity</a>
+      <a href="#architecture">Architecture</a><a href="#swap">Swap &amp; send</a><a href="#activity">Activity</a>
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>
@@ -244,6 +250,40 @@
       <p id="fund-validation" role="alert"></p>
       <button class="button primary wide">Deposit A</button>
     </form>
+  </dialog>
+  <dialog id="send" aria-labelledby="send-title">
+    <div class="row"><h2 id="send-title" tabindex="-1">Send on L2</h2><button class="close" aria-label="Close transfer">×</button></div>
+    <form id="send-form" novalidate>
+      <label for="send-to">Recipient’s MinEEZ L2 address</label>
+      <input id="send-to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip">
+      <p id="send-tip">Paste the address from the other browser’s L2 account. Ethereum wallet addresses look similar and can leave tokens inaccessible.</p>
+      <div class="tabs" role="group" aria-label="Token to send">
+        <button type="button" data-token="A" aria-pressed="true"><span class="coin a">A</span> Token A</button>
+        <button type="button" data-token="B" aria-pressed="false"><span class="coin b">B</span> Token B</button>
+      </div>
+      <div class="row">
+        <label for="send-amount">Amount</label>
+        <button type="button" id="send-max" class="text">Max</button>
+      </div>
+      <input id="send-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="send-balance">
+      <p id="send-balance"></p>
+      <p id="send-error" role="alert"></p>
+      <button id="review-transfer" class="button primary wide">Review transfer</button>
+    </form>
+    <section id="send-review" hidden>
+      <div id="send-total"></div>
+      <dl>
+        <dt>From your L2 account</dt><dd id="send-from"></dd>
+        <dt>To the recipient’s L2 account</dt><dd id="send-recipient"></dd>
+      </dl>
+      <p>Check the full address. An L2 transfer is final and has no pool fee or token approvals.</p>
+      <p>Your wallet pays Chiado gas and sends 0 xDAI. The gateway calls this method <code>postSwap</code> even for a direct transfer.</p>
+      <p class="account-note">Signing sends the ML-DSA transfer to the attester before the wallet prompt. Declining that prompt cannot revoke the L2 signature.</p>
+      <div class="actions">
+        <button id="edit-transfer" class="button light">Edit</button>
+        <button id="confirm-transfer" class="button primary">Sign &amp; send</button>
+      </div>
+    </section>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

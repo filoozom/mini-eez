@@ -48,6 +48,10 @@ pub fn request(req: Value) -> Result<Value> {
         let plan = Plan::from_snapshot(&session.d, &req["snapshot"], &req["intent"])?;
         ensure!(plan.root == root_of(&session.state), "Refresh the balances before signing.");
         match req["action"].as_str() {
+            Some("reviewTransfer") => {
+                let signer = session.signer.as_ref().context("connect wallet")?;
+                Ok(json!({"to":plan.review_transfer(signer)?.to_checksum(None)}))
+            }
             Some("build") => session.build(&plan),
             Some("finish") => session.finish(&plan, &req),
             _ => bail!("unknown action"),

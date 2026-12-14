@@ -248,6 +248,23 @@ needed for a full EEZ post with a proof of this guest.
   The vault held exactly 600 A and 199.002890030702998083 B. The Zisk emulator reproduced
   each of the four signed digests. The fork test chooses fresh accounts, so its root
   varies on the next run.
+- **Browser identities and transfers, 14 December 2026.** A separate
+  [fork run using a disposable signer](../web/README.md#test-sends-against-the-deployed-gateway)
+  repeated those four actions and sent 7 A and 0.5 B to a second ML-DSA address
+  with the same Ethereum gas payer. The deployed gateway accepted each transfer
+  via `postSwap`. Each contained one immediate `Transfer` operation with no pool
+  or vault calls. The receiving balance increased by the exact amount debited.
+  The pool reserves, total supply and vault inventory were unchanged. The browser
+  and native follower agreed on the final root, and the Zisk emulator reproduced
+  all six digests. The gateway creation bytecode plus constructor arguments matched
+  the [deployment transaction](https://gnosis-chiado.blockscout.com/tx/0x4008eb3df68c8a6183fd835cf5dbd1e158fd9372226228135eff1205794e4de2)
+  using solc 0.8.34, Osaka and `FOUNDRY_BYTECODE_HASH=none`.
+- **Limits of identity checks.** A local test signature verifies possession of the
+  key for the displayed address. A newly generated key can pass too. Compare the
+  full address with a saved one. MinEEZ rejects known system addresses and warns
+  about Ethereum wallets. A 20-byte recipient alone cannot prove that the intended
+  recipient holds its ML-DSA key. Transfer approval sends a signed order to the
+  attester before the wallet prompts for gas.
 
 ### A subtlety in the load test
 

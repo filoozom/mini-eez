@@ -115,9 +115,12 @@ export async function handle(request, deployment, rpc, sign) {
     try { body = JSON.parse(await new Blob(chunks).text()) } catch { return reply({error:'Invalid JSON.'},400) }
     const {witness,intent} = body || {}
     if (!wallet || !decimal(intent?.amount) || !addr(intent?.user) ||
-        !['deposit','fund','swap','demo'].includes(intent?.kind) || typeof witness !== 'string' ||
+        !['deposit','fund','swap','demo','transfer'].includes(intent?.kind) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
+    if (intent.kind === 'transfer' && (!['A','B'].includes(intent.token) ||
+        typeof intent.to !== 'string' || !addr(intent.to) || intent.to.toLowerCase() === wallet.toLowerCase()))
+      return reply({error:'Invalid L2 recipient or token.'},400)
     const current = await snapshot(rpc,deployment,wallet,intent)
     if (intent.root !== current.root || (current.quote !== null && current.quote !== intent.quote))
       return reply({error:'State or price changed. Refresh balances and try again.'},409)

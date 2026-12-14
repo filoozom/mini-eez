@@ -73,6 +73,7 @@ def wallet_test(page, base, capture):
         accounts[origin] = page.locator("#account-id").get_attribute("title")
         expect(page.locator("#account-id")).to_have_text(accounts[origin])
         expect(page.locator("#check-key")).to_be_visible(visible=origin == "user")
+        expect(page.locator("#send-tokens")).to_be_visible(visible=origin == "user")
         before = int(page.locator("#balance-a").get_attribute("title"))
         page.locator("#faucet").click()
         expect(page.locator("#fund-description")).to_contain_text(accounts[origin])
@@ -143,22 +144,142 @@ def wallet_test(page, base, capture):
     expect(other.locator("#account-id")).to_have_attribute("title", accounts["demo"])
     expect(other.locator("#balance-a")).to_have_text(str(before + 150))
     other.locator("[data-account=user]").click()
+    other.locator("#copy-address").click()
+    destination = other.evaluate("window.copied")
+    assert destination == other.locator("#account-id").inner_text() and destination != address
+    for width in (320, 390, 810):
+        other.set_viewport_size({"width":width,"height":844})
+        assert other.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(other.locator("#account-id")).to_have_text(destination)
+        assert other.locator("#identity .actions").evaluate(
+            """el => new Set([...el.children].map(button => button.offsetTop)).size === 1
+                && [...el.children].every(button => button.scrollWidth <= button.clientWidth)"""
+        ), width
+        if capture:
+            other.screenshot(path=str(capture / f"mineez-identity-{width}.png"))
+    other.set_viewport_size({"width":390,"height":844})
+    page.locator("#check-key").click()
+    expect(page.locator("#key-result")).to_contain_text("Key verified")
+    if capture:
+        page.screenshot(path=str(capture / "mineez-account.png"))
+    page.locator("#send-tokens").click()
+    page.locator("#send-max").click()
+    expect(page.locator("#send-amount")).to_have_value("150")
+    requests.clear()
+    for invalid in ("0xab", "0x" + "00"*20, address, user, accounts["demo"], deployment["gateway"]):
+        page.locator("#send-to").fill(invalid)
+        page.locator("#review-transfer").click()
+        expect(page.locator("#send-error")).not_to_be_empty()
+    page.locator("#send-to").fill(destination)
+    for invalid in ("0", "151", "-1", "1.0000000000000000001", "1e2"):
+        page.locator("#send-amount").fill(invalid)
+        page.locator("#review-transfer").click()
+        expect(page.locator("#send-error")).not_to_be_empty()
+    page.locator("#send-amount").fill("5.125")
+    page.locator("#review-transfer").click()
+    expect(page.locator("#send-total")).to_have_text("5.125 A")
+    expect(page.locator("#send-recipient")).to_have_text(destination)
+    expect(page.locator("#send-from")).to_have_text(address)
+    page.keyboard.press("Escape")
+    expect(page.locator("#send")).to_be_hidden()
+    assert len(sends) == 4 and not requests
+
+    for token, quantity in [("A", "5.125"), ("B", "0.000000000000000001")]:
+        page.locator("#send-tokens").click()
+        page.locator("[data-token=B]").click()
+        page.locator("#send-to").fill(destination)
+        page.locator("#send-amount").fill(quantity)
+        page.locator("#review-transfer").click()
+        expect(page.locator("#send-total")).to_have_text(quantity+" B")
+        if token == "A":
+            page.locator("#edit-transfer").click()
+            page.locator("[data-token=A]").click()
+            page.locator("#review-transfer").click()
+            expect(page.locator("#send-total")).to_have_text(quantity+" A")
+            delay_receipt = True
+            if capture:
+                page.screenshot(path=str(capture / "mineez-send.png"))
+        page.locator("#confirm-transfer").click()
+        if delay_receipt:
+            expect(page.locator("#progress")).to_contain_text("Waiting for the wallet")
+            expect(page.locator("#identity #progress")).to_be_in_viewport()
+            page.reload()
+            delay_receipt = False
+            page.locator("#wallet").click()
+            expect(page.locator("#send-tokens")).to_be_disabled()
+            expect(page.locator("#identity #check-pending")).to_be_in_viewport()
+            page.locator("#check-pending").click()
+        expect(page.locator("#progress")).to_contain_text("Transfer settled")
+        expect(page.locator("#trace-title")).to_have_text("Transfer receipt")
+        expect(page.locator("#last-result .recipient-id")).to_have_text(destination.lower())
+        expect(page.locator("#trace-description")).to_contain_text(quantity+" "+token)
+        other.locator("#refresh").click()
+        expect(other.locator("#balance-"+token.lower())).to_have_attribute("title",quantity)
+
+    assert len(sends) == 6 and sends[-1] == sends[-2] == "0x68c2a86f"
+    expect(page.locator("#balance-a")).to_have_text("144.875")
+    page.locator("#last-result a").click()
+    expect(page.locator(".batch[open]")).to_contain_text("L2 transfer")
+    expect(page.locator(".batch[open]")).to_contain_text(destination.lower())
+    page.locator("#search").fill(destination)
+    expect(page.locator(".batch")).to_have_count(2)
+    page.locator("#open-app").click()
+    other.locator("#send-tokens").click()
+    other.locator("#send-to").fill(address)
+    other.locator("#send-max").click()
+    other.locator("#review-transfer").click()
+    expect(other.locator("#send-total")).to_have_text("5.125 A")
+    assert other.locator("#send").evaluate("el=>el.scrollWidth <= el.clientWidth")
+    if capture:
+        other.screenshot(path=str(capture / "mineez-send-mobile.png"))
+    other.keyboard.press("Escape")
+    # A keyless host can help the recipient check ownership without an attester.
+    def keyless(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "readOnly": True})
+
+    other.route("**/api/state*", keyless)
+    other.route("**/api/attest*", lambda route: route.abort())
+    other.reload()
+    other.locator("#wallet").click()
+    expect(other.locator("#account-id")).to_have_text(destination)
+    expect(other.locator("#send-tokens")).to_be_disabled()
+    expect(other.locator("#faucet")).to_be_disabled()
+    expect(other.locator("#submit-swap")).to_be_disabled()
+    other.locator("#check-key").click()
+    expect(other.locator("#key-result")).to_contain_text("Key verified")
     other.evaluate("localStorage.clear()")
     other.locator("#check-key").click()
     expect(other.locator("#key-result")).to_contain_text("missing")
     assert other.evaluate("localStorage.length") == 0
     other.close()
-    assert len(sends) == 4
+    assert len(sends) == 6
     page.evaluate("window.walletEvents.accountsChanged([])")
     expect(page.locator("#wallet")).to_have_text("Connect wallet")
     expect(page.locator("#faucet")).to_be_disabled()
     page.locator("#wallet").click()
     expect(page.locator("#faucet")).to_be_enabled()
+    # Clearing site data in a second tab must invalidate an open send review.
+    page.locator("#send-tokens").click()
+    page.locator("#send-to").fill(destination)
+    page.locator("#send-amount").fill("1")
+    page.locator("#review-transfer").click()
+    expect(page.locator("#send-total")).to_have_text("1 A")
+    sibling = page.context.new_page()
+    sibling.goto(base)
+    sibling.evaluate("localStorage.clear()")
+    expect(page.locator("#send")).to_be_hidden()
+    expect(page.locator("#key-result")).to_contain_text("missing")
+    expect(page.locator("#identity-origin")).to_contain_text("Key unavailable")
+    for selector in ("#send-tokens", "#submit-swap", "#faucet"):
+        expect(page.locator(selector)).to_be_disabled()
+    assert len(sends) == 6 and page.evaluate("localStorage.length") == 0
+    sibling.close()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     expect(page.locator("#identity")).to_be_hidden()
     expect(page.locator("#account-id")).to_be_empty()
-    print("PASS  Four Anvil approvals, pending receipt recovery, separate profile keys and a shared L1 contract")
+    print("PASS  Key checks, six Anvil approvals, pending receipt recovery and transfers between two browser profiles")
 
 
 def exercise(page, base, capture):
@@ -239,7 +360,8 @@ def main():
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), args=[
             "--disable-dev-shm-usage", "--disable-background-networking"])
         for width, height in [(1440, 960), (390, 844), (320, 660), (810, 950)]:
-            page = browser.new_page(viewport={"width": width, "height": height})
+            context = browser.new_context(viewport={"width": width, "height": height})
+            page = context.new_page()
             page.set_default_timeout(10000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -260,7 +382,7 @@ def main():
                     page.screenshot(path=str(args.capture / f"eez-read-only-{width}.png"), full_page=True)
             assert not errors, errors
             print(f"PASS  {width}px · overview, both routes, Chiado replay, search, live quote and export", flush=True)
-            page.close()
+            context.close()
         browser.close()
 
 

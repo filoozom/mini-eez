@@ -1,9 +1,11 @@
 import {$, format, numbered, node, short} from './ui.mjs'
+import {transferOf} from './transfer.mjs'
 
 const sig = step => step?.call?.method?.split('(')[0] || step?.op
 function title(batch) {
   const entries = batch.entries
   const ops = entries.flatMap(e => e.steps)
+  if (ops.length === 1 && ops[0].op === 'Transfer') return 'L2 transfer'
   if (entries.length > 1 && entries[0].kind !== entries.at(-1).kind) return 'Mixed batch'
   if (entries.length === 5 && ops.some(op => sig(op) === 'burn')) return 'Deposit and swap'
   if (entries.length === 4 && sig(ops[0]) === 'balanceOf') return 'L1 contract swap'
@@ -34,7 +36,11 @@ function inspect(batch, history) {
   const [a,b] = batch.supply
   const n = batch.entries.filter(e => e.effective).length
   const amount = (change, symbol) => format(change.before,18) + ' to ' + format(change.settled,18) + ' ' + symbol
-  if (batch.entries.length === 4 && n === 4) {
+  const transfer = transferOf(batch, history)
+  if (transfer) {
+    body.append(node('p','',transfer.amount + ' moved between two L2 accounts. The pool and vault balances stayed the same.'),
+      fields({'From L2':transfer.from,'To L2':transfer.to}))
+  } else if (batch.entries.length === 4 && n === 4) {
     body.append(node('p','','One L1 transaction consumed all four prepared L2 calls in this block.'))
   } else if (batch.entries[0].steps.length === 5 && n === 1) {
     const out = batch.entries[0].steps[2].call.result
@@ -91,7 +97,8 @@ function card(batch, index, history, target) {
   const all = n === total
   const status = all ? 'Settled' : n ? 'Partial' : 'Unused'
   const summary = node('summary')
-  const caption = node('span','summary-label', title(batch))
+  const transfer = transferOf(batch,history)
+  const caption = node('span','summary-label', title(batch) + (transfer ? ' · ' + transfer.amount : ''))
   caption.append(node('small','', 'Batch ' + (index + 1) + ' · ' + n + ' of ' + total + ' applied'))
   summary.append(caption, node('span','summary-id mono',short(batch.post)),
     node('span','summary-block','Block ' + numbered(batch.block)),
@@ -138,7 +145,8 @@ export function explorer(history, target) {
   search.value = ''
   const records = history.batches.map((batch,i) => {
     const text = [batch.block, batch.post, batch.settledRoot, batch.preRoot, batch.publicInputsHash, title(batch),
-      ...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer])].join(' ').toLowerCase()
+      batch.wallet,...batch.entries.flatMap(e => [e.tx,e.sender,e.consumer,
+        ...e.steps.flatMap(step => [step.to,step.call?.source,step.call?.target,...(step.call?.args || [])])])].join(' ').toLowerCase()
     return {batch,i,text}
   }).reverse()
   function filter(focus) {
