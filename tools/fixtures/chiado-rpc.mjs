@@ -20,7 +20,7 @@ function result({method,params}) {
   if (method==='eth_chainId') return '0x27d8'
   if (method==='eth_getBlockByNumber') return block
   if (method==='eth_getLogs') return !capture ? [] : params[0].address===d.eez ?
-    capture.logs.flatMap(l=>l.consumed) : capture.logs.map(({consumed,...l})=>l)
+    capture.logs.flatMap(l=>l.consumed) : capture.logs.flatMap(({consumed,program,...l})=>program?[program,l]:[l])
   if (capture && method==='eth_call' && params[0].data.startsWith('0x70a08231'))
     return '0x'+word(params[0].to===d.tokenA ? capture.held.A : capture.held.B)
   if (method==='eth_call') return '0x'+calls[params[0].data.slice(0,10)]

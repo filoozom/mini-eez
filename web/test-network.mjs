@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {runtime} from './dist/runtime.mjs'
 import {networkSession} from './dist/wallet.mjs'
 import {unit} from './dist/ui.mjs'
+import {compile} from './test-compiler.mjs'
+import {examples} from './dist/solidity.mjs'
 
 const origin = 'http://127.0.0.1:4189'
 const d = JSON.parse(readFileSync(new URL('../contracts/deployments/web.json',import.meta.url)))
@@ -28,11 +30,11 @@ let submissions = 0
 const provider = {async request({method,params}) {
   if (['eth_requestAccounts','eth_accounts'].includes(method)) return [wallet]
   if (method === 'eth_sendTransaction') {
-    assert.ok([d.gateway,d.payments].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
+    assert.ok([d.gateway,d.payments,d.functions].some(g=>g.toLowerCase()===params[0].to.toLowerCase()))
     assert.equal(params[0].from,wallet)
     assert.equal(params[0].value,'0x0')
     submissions++
-    params[0].gas = '0x500000'
+    params[0].gas = '0x7fffff'
   }
   return rpc(method,params)
 }}
@@ -275,3 +277,63 @@ assert.ok(batch.entries.every((e,i)=>e.consumer===batch.post && e.effective && e
 assert.deepEqual(batch.entries.map(e=>BigInt(e.steps[0].call.result)),[17n*unit,7n*unit,0n,1n,1n,11n*unit,11n*unit,2n*unit])
 assert.equal(submissions,9)
 console.log('PASS  Wallet spent 15 A to bring 7 A and 0 A to 11 A each in one transaction, eight EEZ calls')
+
+// The Solidity compiler and function code are local. Only the typed intent
+// and the witness are sent to the test signer. Check every L1 execution log.
+const onChiado=async()=>BigInt(await rpc('eth_call',[{to:d.tokenB,data:'0x70a08231'+wallet.slice(2).padStart(64,'0')},'latest']))
+for(const [example,count] of [['send',3],['split',5],['withdraw',4],['check',1]]){
+  const before=state
+  const walletB=await onChiado()
+  const compiled=compile(examples[example],d,state)
+  const review=await session.reviewFunction(compiled)
+  assert.equal(await code(review.program),'0x')
+  assert.equal(await code(review.account),'0x')
+  if(example==='send'){
+    const {user,kind,steps,root,nonce,creationHash}=review
+    const intent={user,kind,steps,root,nonce,creationHash}
+    const {witness}=run({action:'build',intent,snapshot:{root,wallet}})
+    assert.equal((await send({intent,witness})).status,200)
+    for(const [change,status] of [[{user:owner},400],[{creationHash:nonce},422],[{nonce:creationHash},422],
+      [{user:[user]},400],[{nonce:[nonce]},400],[{creationHash:[creationHash]},400],
+      [{steps:[]},400],[{steps:[...steps,...steps,...steps]},400],[{creationHash:undefined},400]]) {
+      assert.equal((await send({intent:{...intent,...change},witness})).status,status)
+    }
+  }
+  state=await session.post('solidity',1n,()=>{},review)
+  const b=state.batches[state.index]
+  assert.equal(b.poster.toLowerCase(),d.functions.toLowerCase())
+  assert.equal(b.program,review.program)
+  assert.equal(b.functionAccount,review.account)
+  assert.equal(await code(b.program),compiled.runtime)
+  assert.equal(state.receipt.submittedSource,examples[example])
+  await session.checkSource(b,compiled)
+  await assert.rejects(session.checkSource(b,{...compiled,runtime:'0xff'}),/differs/)
+  assert.equal(b.entries.length,count)
+  assert.ok(b.entries.every(e=>e.success && e.effective && e.consumer===b.post && Number.isInteger(e.consumptionLog)))
+  assert.deepEqual(b.entries.flatMap(e=>e.steps.filter(s=>s.call.method.startsWith('balanceOf(')).map(s=>s.call.result)),
+    review.reads.map(r=>r.value))
+  assert.equal(BigInt(state.user.a)-BigInt(before.user.a),['send','split'].includes(example)?unit:0n)
+  assert.equal(BigInt(state.proxy.a)-BigInt(before.proxy.a),example==='split'?unit:0n)
+  assert.equal(await onChiado()-walletB,example==='withdraw'?unit:0n)
+  assert.ok(state.inventory.every(r=>r.equal))
+  if (example==='check') assert.equal(state.root,before.root)
+  if (example==='withdraw') assert.notEqual(state.root,before.root) // explicit zero trie leaf
+  console.log('PASS  Executed '+example+' · '+count+' synchronous calls and exact deployed Solidity runtime')
+}
+const withPrograms=await (await fetch(origin+'/api/state')).json()
+for(const change of [l=>delete l.program, l=>l.program.topics[2]=l.program.topics[1],l=>l.program.address=d.builder,
+  l=>l.program.blockHash='0x'+'ef'.repeat(32),l=>l.program.data=l.program.data.slice(0,-64)+'1'.padStart(64,'0')]){
+  const copy=structuredClone(withPrograms)
+  change(copy.logs.at(-1))
+  assert.throws(()=>read({action:'live',deployment:d,snapshot:copy}))
+}
+const held=BigInt(state.user.a)
+for(const kind of ['release','return']) {
+  const intent={kind,user:state.user.address,proxy:state.l1Proxy,root:state.root,token:'A',amount:String(unit)}
+  state=await session.post(kind,unit,()=>{},intent)
+  const outside=kind==='release'?unit:0n
+  assert.equal(BigInt(state.custody.a),outside)
+  assert.equal(BigInt(state.user.a),held-outside)
+}
+assert.equal(submissions,15)
+console.log('PASS  Receipt mismatches rejected and L2 ⇄ Chiado proxy balances reconciled')

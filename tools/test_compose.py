@@ -24,7 +24,9 @@ def prepare(work, anvil):
         shutil.copyfile(ROOT / path, work / path)
     dist = work / "web/dist"
     dist.mkdir()
-    for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs", "transfer.mjs"]:
+    for path in ["runtime.mjs", "index.html", "mini.wasm", "app.mjs", "transfer.mjs",
+                 "builder.mjs", "solidity.mjs", "compiler.js", "verification.mjs", "function-account.json",
+                 "wallet.mjs", "layers.mjs", "ui.mjs", "architecture.mjs", "rollup.mjs", "explorer.mjs", "styles.css"]:
         shutil.copyfile(ROOT / "web/dist" / path, dist / path)
     capture = None
     if anvil:

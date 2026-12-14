@@ -1,6 +1,7 @@
 // Run over the isolated frontend network, via the same nginx as the browser.
 import assert from 'node:assert/strict'
 import {request} from 'node:http'
+import {createHash} from 'node:crypto'
 import deployment from './dist/deployment.mjs'
 
 const address = deployment.payments ? '0x15d34aaf54267db7d7c367839aaf71a00a2c6a65' : '0x'+'21'.repeat(20)
@@ -38,6 +39,13 @@ assert.ok(home.includes('https://github.com/filoozom/mini-eez'))
 assert.doesNotMatch(home,/Browser sandbox/)
 assert.match(await send('/app.mjs',200),/networkSession/)
 assert.match(await send('/transfer.mjs',200),/setupTransfer/)
+assert.match(home,/function executeCrossChain\(\)/)
+assert.match(await send('/builder.mjs',200),/setupBuilder/)
+assert.match(await send('/solidity.mjs',200),/interface IMiniLedger/)
+assert.match(await send('/compiler.js',200),/solidity_compile/)
+assert.equal(createHash('sha256').update(await send('/solc-0.8.34.js',200)).digest('hex'),
+  'c8649f8d57f81b3244c7d2dd662efc0620d1ae296f623b347a2c616a6cfd11d8')
+assert.equal(JSON.parse(await send('/function-account.json',200)).contractIdentifier,'src/MiniFunctionAccount.sol:MiniFunctionAccount')
 await send('/example.json',404)
 const snapshot = await send('/api/state?wallet='+address,200)
 assert.equal(snapshot.readOnly,!signed)
@@ -82,5 +90,14 @@ if (!signed) {
     assert.equal(tx.to.toLowerCase(),deployment.payments.toLowerCase())
     assert.notEqual(tx.root,state.root)
     console.log('PASS  Eight-call witness signed through the isolated socket, changed recipient rejected')
+    await new Promise(resolve=>setTimeout(resolve,5200))
+    const example=state.batches.find(b=>b.functionAccount)
+    assert.ok(example && example.entries.every(e=>e.effective && e.consumptionLog!=null))
+    const call={kind:'solidity',root:state.root,user:address,nonce:'0x'+'61'.repeat(32),
+      creationHash:example.creationHash,steps:[{op:2,token:'B',amount:'0',to:state.user.address}]}
+    const review={intent:call,snapshot:{wallet:address,root:state.root}}
+    const proof=await send(url,200,{intent:call,...run({action:'build',...review})})
+    assert.deepEqual(Object.keys(proof).sort(),['digest','proof'])
+    console.log('PASS  Compiled function history replayed and a Solidity balance read attested via the socket')
   }
 }
