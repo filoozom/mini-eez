@@ -26,12 +26,14 @@ const current = {action:'live',snapshot,deployment:d}
 const initial = run(current)
 assert.equal(initial.root,d.initialRoot)
 assert.equal(initial.user,null)
+assert.throws(()=>run({action:'checkKey'}),/Connect a wallet/)
 assert.equal(initial.batches.length,0)
 assert.ok(initial.inventory.every(row=>row.equal))
 const seed = '0x' + 'a7'.repeat(32)
 const state = run({...current,seed})
 assert.equal(state.user.a,'0')
 assert.equal(state.user.b,'0')
+assert.deepEqual(run({action:'checkKey'}),{address:state.user.address})
 assert.equal(run({...current,seed}).user.address,state.user.address)
 const intent = {kind:'deposit',amount:unit.toString(),root:state.root,user:state.user.address,quote:'0'}
 const request = {intent,snapshot}

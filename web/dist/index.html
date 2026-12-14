@@ -113,6 +113,7 @@
           <div class="questions">
             <details open><summary>Does my account follow my wallet?</summary>
               <p><strong>L2 account.</strong> MinEEZ generates a random key for each connected wallet and stores it in this browser profile on this site. Reloading keeps it. The same wallet in another browser, profile or domain gets a different L2 address.</p>
+              <p>Connect and compare <strong>Your L2 address</strong> with the address you saved. <strong>Check key</strong> tests whether the key for the displayed address can still sign locally. It costs no gas.</p>
               <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
               <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
             </details>
@@ -141,6 +142,20 @@
         </div>
       </div>
       <p class="lead" id="session-description"></p>
+      <section id="identity" aria-labelledby="identity-title" hidden>
+        <div class="identity-main">
+          <div class="identity-heading">
+            <h2 id="identity-title">Your L2 address</h2>
+            <span id="identity-origin"></span>
+          </div>
+          <code id="account-id"></code>
+        </div>
+        <div class="actions">
+          <button type="button" class="button light small" id="copy-address">Copy address</button>
+          <button type="button" class="button light small" id="check-key" title="Sign and verify a local test message without gas">Check key</button>
+        </div>
+        <p id="key-result" role="status"></p>
+      </section>
       <div class="app-grid">
         <div>
           <form id="trade" class="panel" novalidate>
@@ -149,7 +164,7 @@
               <button type="button" data-account="demo" aria-pressed="false">L1 contract</button>
             </div>
             <div class="account-row">
-              <button id="account-id" class="hash-button" type="button" disabled>Loading account…</button>
+              <span id="account-state">Loading account…</span>
               <button id="faucet" type="button" class="text" disabled>+ Add test A</button>
             </div>
             <p class="account-note" id="account-note"></p>

@@ -124,6 +124,17 @@ footer { border-top: 1px solid var(--line) }
 body:has(.app-page:not([hidden])) { background: var(--bg) }
 .app-page { max-width: 1030px; padding-block: 3.2rem 5rem }
 .page-title h1 { font-size: clamp(2.4rem,4vw,3.55rem) }
+#identity { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .9rem 1.5rem; border: 1px solid var(--line); background: white; border-radius: 16px; padding: 1.15rem 1.45rem; margin-top: 1.55rem }
+.identity-main { min-width: 0 }
+.identity-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .8rem }
+.identity-heading h2 { font-size: 1.07rem; font-weight: 610; letter-spacing: -.025em }
+#identity-origin,#account-state { color: var(--muted); font-size: .9rem }
+#account-id { display: block; font-size: .95rem; line-height: 1.55; margin-top: .32rem; overflow-wrap: anywhere; user-select: all }
+#identity .actions { gap: .6rem }
+#key-result { flex: 1 0 100%; font-size: .91rem }
+#key-result:empty { display: none }
+.key-error { color: #b13626 }
+#identity:not([hidden]) + .app-grid { margin-top: 1.2rem }
 .app-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0,.94fr); align-items: start; gap: clamp(30px,5vw,78px); margin-block: 2rem 2.8rem }
 .panel,dialog,.batch { background: white; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 8px 25px #1a326409, 0 2px 6px #20376706 }
 .panel { padding: clamp(16px,2.1vw,28px) }
@@ -251,6 +262,9 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   .stats { padding-inline: 1rem }
 }
 @media (max-width: 750px) {
+  #identity { padding: 1rem }
+  #account-id { font-size: .88rem }
+  #identity .button { padding: .5rem .72rem; font-size: .87rem; min-height: 40px }
   .signers { grid-template-columns: 1fr; gap: 1.15rem; margin-top: 1rem }
   .topbar { display: grid; grid-template-columns: auto 1fr; min-height: 0; row-gap: 0 }
   .tools { margin-left: auto; grid-area: 1 / 2 }

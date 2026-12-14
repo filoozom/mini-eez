@@ -66,6 +66,19 @@ pub mod signing {
             address_of(&self.public_key)
         }
 
+        /// Local proof of possession. Transactions always use the empty ML-DSA context.
+        /// Keep both the message and context fixed here and never return a signature.
+        pub fn check_key(&self) -> bool {
+            const CONTEXT: &[u8] = b"MinEEZ local key check v1";
+            let Ok(key) = ml_dsa_44::PublicKey::try_from_bytes(*self.public_key) else {
+                return false;
+            };
+            let message = self.address().0;
+            self.secret
+                .try_sign_with_seed(&[0; 32], &message, CONTEXT)
+                .is_ok_and(|sig| key.verify(&message, &sig, CONTEXT))
+        }
+
         /// Signs `body` for this domain and vault (deterministic: all-zero `rnd`).
         pub fn sign(&self, d: &Domain, vault_l1: Address, body: TxBody) -> Tx {
             let msg = signing_hash(d, vault_l1, &body);

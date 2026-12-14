@@ -40,6 +40,11 @@ pub fn request(req: Value) -> Result<Value> {
             return Ok(data);
         }
         let session = current.as_ref().context("refresh the wallet first")?;
+        if req["action"] == "checkKey" {
+            let signer = session.signer.as_ref().context("Connect a wallet to check the L2 key.")?;
+            ensure!(signer.check_key(), "The local ML-DSA key failed verification.");
+            return Ok(json!({"address":to_l1(signer.address()).to_checksum(None)}));
+        }
         let plan = Plan::from_snapshot(&session.d, &req["snapshot"], &req["intent"])?;
         ensure!(plan.root == root_of(&session.state), "Refresh the balances before signing.");
         match req["action"].as_str() {
@@ -111,7 +116,7 @@ impl Session {
                     .map(|n| n.to_string())
                     .map_err(|_| anyhow::anyhow!("missing balance"))
             };
-            Ok(json!({"address":owner,"a":balance(a)?,"b":balance(b)?}))
+            Ok(json!({"address":owner.to_checksum(None),"a":balance(a)?,"b":balance(b)?}))
         };
         let mut inventory = vec![];
         for (symbol, token) in [("A", a), ("B", b)] {

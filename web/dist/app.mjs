@@ -163,12 +163,35 @@ function trace() {
   receipt.append(link)
 }
 
+function identity() {
+  const owner = active() && state[account]
+  const user = account === 'user'
+  const address = owner?.address || ''
+  if ($('#account-id').textContent !== address) $('#key-result').textContent = ''
+  $('#account-id').textContent = $('#account-id').title = address
+  show($('#identity'), Boolean(owner))
+  if (!owner) {
+    $('#identity-origin').textContent = ''
+    $('#copy-address').onclick = null
+    $('#copy-address').title = ''
+    $('#copy-address').removeAttribute('aria-label')
+    return
+  }
+  $('#identity-title').textContent = user ? 'Your L2 address' : 'Your L1 contract address'
+  $('#identity-origin').textContent = user
+    ? 'ML-DSA-44 · ' + (live.newKey ? 'Created in this session' : 'Saved in this browser')
+    : 'Controlled by ' + short(live.wallet)
+  copyButton($('#copy-address'),address,user ? 'L2 address' : 'contract address','Copy address')
+  show($('#check-key'),user)
+  $('#check-key').disabled = busy
+}
+
 function render() {
   press('[data-account]', 'account', account)
+  identity()
   $('#account-note').textContent = account === 'user'
     ? 'Your ML-DSA key stays in this browser for this site. Another browser gets a different L2 account. If you clear site data, your wallet cannot recover the key.'
     : 'This contract has its own L2 balance. The same Ethereum wallet can use it in another browser without an ML-DSA signature.'
-  show($('#wallet'), !readOnly())
   show($('#check-pending'), pending())
   $('#wallet').textContent = live.wallet ? 'Disconnect ' + short(live.wallet) : 'Connect wallet'
   const info = $('#wallet-info')
@@ -188,7 +211,8 @@ function render() {
     show(info,true)
   }
   $('#session-description').textContent = readOnly()
-    ? 'Read-only on Chiado. Explore live prices, vault balances and settled batches.'
+    ? (active() ? 'Read-only on Chiado. You can check your key and refresh balances.' :
+      'Read-only on Chiado. Connect your wallet to view your L2 address and check the local key.')
     : (deployment.localTest ? 'Local Anvil · Disposable accounts only.' :
       'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
   for (const el of $$('[data-account], #amount, #wallet, #refresh, #refresh-activity'))
@@ -197,17 +221,15 @@ function render() {
   for (const el of $$('.max, #faucet')) el.disabled = busy || !state || !active() || pending() || readOnly()
   if (state && active()) {
     const owner = state[account]
-    copyButton($('#account-id'),owner.address,'L2 address')
+    $('#account-state').textContent = account === 'user' ? 'Your L2 balance' : 'Contract balance'
     for (const key of ['a','b']) {
       const el = $('#balance-' + key)
       el.textContent = format(owner[key])
       el.title = format(owner[key],18)
     }
   } else {
-    $('#account-id').disabled = true
-    $('#account-id').removeAttribute('aria-label')
-    $('#account-id').textContent = readOnly() ? 'Read-only' : state ? 'Wallet disconnected' : 'Loading account…'
-    for (const el of $$('#account-id,#balance-a,#balance-b')) el.title = ''
+    $('#account-state').textContent = state ? 'Wallet disconnected' : 'Loading account…'
+    for (const el of $$('#balance-a,#balance-b')) el.title = ''
     $('#balance-a').textContent = $('#balance-b').textContent = '—'
   }
   if (state) {
@@ -330,6 +352,23 @@ window.ethereum?.on?.('accountsChanged',accounts => {
 window.ethereum?.on?.('chainChanged',chain => { if (Number(chain) !== 10200) invalidate() })
 window.ethereum?.on?.('disconnect',invalidate)
 $('#wallet').onclick = () => perform(live.wallet ? 'disconnect' : 'connect')
+$('#check-key').onclick = async () => {
+  const address = $('#account-id').textContent
+  const result = $('#key-result')
+  $('#check-key').disabled = true
+  result.className = ''
+  result.textContent = 'Checking your saved ML-DSA key…'
+  try {
+    const checked = await live.checkKey()
+    if (checked !== address || $('#account-id').textContent !== address) return
+    result.className = 'good'
+    result.textContent = 'Key verified for this address. The test signature stayed in this browser. No gas used.'
+  } catch (error) {
+    if ($('#account-id').textContent !== address) return
+    result.className = 'key-error'
+    result.textContent = textError(error)
+  } finally { $('#check-key').disabled = busy }
+}
 $('#refresh').onclick = $('#refresh-activity').onclick = () => perform('refresh')
 $('#check-pending').onclick = () => perform('resume')
 $('.skip').onclick = event => {

@@ -45,6 +45,7 @@ def wallet_test(page, base, capture):
     def install_wallet(tab):
         tab.expose_function("anvilOnly", provider)
         tab.add_init_script("""window.walletEvents = {}
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
             window.ethereum = {request:req=>window.anvilOnly(req),
               on:(name,fn)=>window.walletEvents[name]=fn}""")
 
@@ -56,10 +57,22 @@ def wallet_test(page, base, capture):
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     page.locator("#wallet").click()
     expect(page.locator("#faucet")).to_be_enabled()
+    expect(page.locator("#identity-origin")).to_contain_text("Created in this session")
+    address = page.locator("#account-id").inner_text()
+    assert len(address) == 42 and address.startswith("0x") and address.lower() != user.lower()
+    page.locator("#copy-address").click()
+    assert page.evaluate("window.copied") == address
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    page.locator("#check-key").click()
+    expect(page.locator("#key-result")).to_contain_text("Key verified")
+    assert not sends and not requests
     accounts = {}
     for origin in ("user", "demo"):
         page.locator(f"[data-account={origin}]").click()
         accounts[origin] = page.locator("#account-id").get_attribute("title")
+        expect(page.locator("#account-id")).to_have_text(accounts[origin])
+        expect(page.locator("#check-key")).to_be_visible(visible=origin == "user")
         before = int(page.locator("#balance-a").get_attribute("title"))
         page.locator("#faucet").click()
         expect(page.locator("#fund-description")).to_contain_text(accounts[origin])
@@ -78,6 +91,8 @@ def wallet_test(page, base, capture):
             expect(page.locator("#wallet")).to_have_text("Connect wallet")
             page.locator("#wallet").click()
             expect(page.locator("#check-pending")).to_be_enabled()
+            expect(page.locator("#identity-origin")).to_contain_text("Saved in this browser")
+            expect(page.locator("#account-id")).to_have_text(address)
             expect(page.locator("#faucet")).to_be_disabled()
             page.locator("#check-pending").click()
         expect(page.locator("#progress")).to_contain_text("Deposit settled")
@@ -127,6 +142,11 @@ def wallet_test(page, base, capture):
     other.locator("[data-account=demo]").click()
     expect(other.locator("#account-id")).to_have_attribute("title", accounts["demo"])
     expect(other.locator("#balance-a")).to_have_text(str(before + 150))
+    other.locator("[data-account=user]").click()
+    other.evaluate("localStorage.clear()")
+    other.locator("#check-key").click()
+    expect(other.locator("#key-result")).to_contain_text("missing")
+    assert other.evaluate("localStorage.length") == 0
     other.close()
     assert len(sends) == 4
     page.evaluate("window.walletEvents.accountsChanged([])")
@@ -136,6 +156,8 @@ def wallet_test(page, base, capture):
     expect(page.locator("#faucet")).to_be_enabled()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
+    expect(page.locator("#identity")).to_be_hidden()
+    expect(page.locator("#account-id")).to_be_empty()
     print("PASS  Four Anvil approvals, pending receipt recovery, separate profile keys and a shared L1 contract")
 
 
@@ -229,7 +251,7 @@ def main():
                 page.goto(base + "#chiado")
                 expect(page.locator("#submit-swap")).to_have_text("Chiado is read-only", timeout=46000)
                 expect(page.locator("#submit-swap")).to_be_disabled()
-                expect(page.locator("#wallet")).to_be_hidden()
+                expect(page.locator("#wallet")).to_have_text("Connect wallet")
                 expect(page.locator("#refresh")).to_be_enabled()
                 expect(page.locator("#faucet")).to_be_disabled()
                 expect(page.locator("#state-root")).to_be_enabled()

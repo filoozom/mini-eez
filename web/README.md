@@ -10,7 +10,13 @@ are public. Use test tokens only.
 ## Try it
 
 - **Chiado in a fresh clone.** See the latest root, pool quote, vault backing and batch
-  history. The default services cannot sign.
+  history. Connect a wallet to see your full L2 address and balances even when the
+  host is read-only. The default services cannot attest new batches.
+- **Your L2 address.** Select **L2 account** and choose **Copy address** to save
+  the public address for comparison. **Check key** compares the stored key to
+  this session and signs and verifies a fixed local test message with a separate
+  ML-DSA context. It makes no network request and uses no gas. Compare the full
+  address after reconnecting. A new key can also pass its own check.
 - **Chiado with signing enabled.** Use an injected Ethereum wallet. Choose **Connect wallet**.
   Approve the switch to Gnosis Chiado, chain 10200. The [Gnosis test faucet](https://faucet.gnosischain.com/?chain=chiado)
   supplies gas. Choose **+ Add test A** for the selected account and approve the deposit.

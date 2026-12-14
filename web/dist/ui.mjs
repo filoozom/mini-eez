@@ -64,10 +64,10 @@ export function notify(message) {
   show(el, true)
   timeout = setTimeout(() => show(el, false), 3000)
 }
-export function copyButton(el, value, label) {
+export function copyButton(el, value, label, caption=short(value)) {
   el.title = value
   el.disabled = false
-  el.replaceChildren(short(value), icon('copy', 15))
+  el.replaceChildren(caption, icon('copy', 15))
   el.setAttribute('aria-label', 'Copy ' + label + ' ' + value)
   el.onclick = async () => {
     try {

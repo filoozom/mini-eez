@@ -1,4 +1,4 @@
-//! Chiado browser entry point. Only the gateway replay, builder and attestation check are exposed.
+//! Chiado browser entry point for replay, local key checks, building and verifying batches.
 #![cfg(target_os = "wasi")]
 // Several shared modules also expose CLI-only entry points.
 #![allow(dead_code)]

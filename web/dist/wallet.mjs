@@ -4,21 +4,25 @@ const address = x => /^0x[0-9a-f]{40}$/i.test(x)
 const sleep = n => new Promise(resolve => setTimeout(resolve, n))
 const hex = data => '0x' + Array.from(data, b => b.toString(16).padStart(2,'0')).join('')
 
-// An L2 account belongs to this origin, rollup and connected wallet. The test seed never enters
-// a URL, the server request, the wallet transaction, a trace or a history export.
-function testSeed(deployment, wallet) {
-  const storage = 'eez-mini:account:' + deployment.vault + ':' + wallet.toLowerCase()
-  const existing = localStorage.getItem(storage)
-  if (existing) return existing
-  const created = hex(crypto.getRandomValues(new Uint8Array(32)))
-  localStorage.setItem(storage,created)
-  return created
-}
-
 export function networkSession(deployment, run, options={}) {
   const origin = options.origin || location.origin
   const getWallet = () => options.provider || window.ethereum
-  let wallet, seed, state, snapshot, pending
+  let wallet, seed, state, snapshot, pending, newKey
+
+  // Preserve the original storage namespace. A key check must never create a new account.
+  const storageKey = () => 'eez-mini:account:' + deployment.vault + ':' + wallet.toLowerCase()
+  const storedSeed = () => options.seed ?? localStorage.getItem(storageKey())
+  function requireSavedKey() {
+    if (!wallet || !seed || storedSeed() !== seed)
+      throw new Error('The saved L2 key changed or is missing. Reconnect and compare your L2 address.')
+  }
+  async function checkKey() {
+    requireSavedKey()
+    const {address} = await run({action:'checkKey'})
+    requireSavedKey()
+    if (address !== state?.user?.address) throw new Error('The local key does not match the displayed L2 address.')
+    return address
+  }
 
   // Keep only the public receipt reference and display fields across a tab reload.
   // Recovering a receipt must never send another transaction.
@@ -89,11 +93,14 @@ export function networkSession(deployment, run, options={}) {
     wallet = who
     try {
       await ensureWallet()
-      const attester = await api('attester')
-      if (attester.address?.toLowerCase() !== deployment.proofSigner.toLowerCase() ||
-          attester.rollupId !== deployment.rollupId || attester.chainId !== deployment.chainId)
-        throw new Error('The active signer does not match this rollup.')
-      seed = options.seed || testSeed(deployment,wallet)
+      seed = storedSeed()
+      newKey = seed === null
+      if (newKey) {
+        seed = hex(crypto.getRandomValues(new Uint8Array(32)))
+        localStorage.setItem(storageKey(),seed)
+      }
+      if (!/^0x[0-9a-f]{64}$/i.test(seed)) throw new Error('The stored L2 key is invalid. No key was replaced.')
+      requireSavedKey()
       const data = await refresh()
       pending = restore()
       return data
@@ -111,6 +118,7 @@ export function networkSession(deployment, run, options={}) {
 
   function disconnect() {
     wallet = seed = snapshot = state = pending = null
+    newKey = false
   }
 
   async function track(progress) {
@@ -146,8 +154,15 @@ export function networkSession(deployment, run, options={}) {
     if (pending) return track(progress)
     if (state?.readOnly) throw new Error('Signing is disabled on this server.')
     if (!wallet || !state) throw new Error('Connect a wallet to post on Chiado.')
+    // Let visitors inspect their local key even on a read-only host. Check the
+    // registered attester before building or sharing any signed operation.
+    const attester = await api('attester')
+    if (attester.address?.toLowerCase() !== deployment.proofSigner.toLowerCase() ||
+        attester.rollupId !== deployment.rollupId || attester.chainId !== deployment.chainId)
+      throw new Error('The active signer does not match this rollup.')
     const root = await ensureWallet()
     if (root !== state.root) throw new Error('Rollup state changed. Refresh balances first.')
+    if (!['fund','demo'].includes(kind)) requireSavedKey()
     const output = quote(amount,state.pool).toString()
     const intent = {kind,amount:String(amount),root:state.root,user:state.user.address,quote:output}
     const request = {intent,snapshot:{root,demo:snapshot.demo,quote:output}}
@@ -169,6 +184,7 @@ export function networkSession(deployment, run, options={}) {
     return track(progress)
   }
 
-  return {connect, disconnect, refresh, post, get wallet(){ return wallet },get pending(){return pending?.hash},
+  return {connect, disconnect, refresh, checkKey, post, get wallet(){ return wallet },get newKey(){return newKey},
+    get pending(){return pending?.hash},
     get pendingAction(){return pending && {action:pending.kind,n:BigInt(pending.amount)}}}
 }
