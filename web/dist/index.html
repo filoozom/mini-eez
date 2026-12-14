@@ -117,10 +117,17 @@
               <p>To move test A or B between browsers, use <strong>Copy address</strong> in the receiving browser. Open <a class="text" href="#transfer">Transfer</a> in the original browser, review both addresses, then sign. Refresh the receiving browser to see the new balance.</p>
               <p>If you clear site data or close a private session, you can permanently lose access. Your Ethereum wallet cannot recover this key.</p>
               <p><strong>L1 contract.</strong> This separate balance follows your Ethereum address across browsers. Select this tab if you want to switch devices.</p>
+              <p class="has-payments" hidden><strong>Chiado wallet proxy.</strong> In Transfer, choose My Chiado wallet to credit a separate L2 address controlled by your wallet. It stays the same across browsers. Choose Wallet proxy as the sender to send those tokens back.</p>
+            </details>
+            <details class="has-payments" hidden><summary>Where do wallet transfers settle?</summary>
+              <p>The tokens stay on MinEEZ. The wallet’s proxy has its own L2 balance, so you won’t see an ERC-20 deposit in your Chiado wallet. Review shows the controlling wallet and the actual L2 destination.</p>
+              <p>The first transfer to a proxy is an ordinary L2 credit. On the first spend, the router creates the account on Chiado. Only the controlling wallet can instruct it to call the L2 ledger through EEZ. The swap contract has a different address and balance.</p>
+              <p>In <a class="text" href="#multicall">Multicall</a>, set a target balance for two recipients. Your wallet proxy reads three L2 balances, pays both shortfalls and checks all three balances again. The contract reverts the entire transaction if either recipient misses the target or your total exceeds the approved amount.</p>
+              <p>The browser prepares the eight calls and their results in advance. EEZ verifies the attestation, matches each call and returns its prepared result synchronously. Inspect the eight <code>ExecutionConsumed</code> events in Activity.</p>
             </details>
             <details><summary>How does ML-DSA work here?</summary>
               <p>ML-DSA-44 is a post-quantum digital signature scheme. MinEEZ derives your L2 address from the public key. It looks like an Ethereum address, but the keys are independent.</p>
-              <p>For a transfer, the browser signs the token, amount and recipient. For a swap, it signs five calls including the pool minimum. Each signature covers the rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
+              <p>For a transfer from your browser account, the browser signs the token, amount and recipient. For a swap, it signs five calls including the pool minimum. Each signature covers the rollup and account nonce. The batch includes a 1,312-byte public key and a 2,420-byte signature. That’s why your wallet shows so much data. The secret stays in local site storage.</p>
               <p>Faucet deposits and L1 contract swaps use the gateway without an ML-DSA signature. The attester and ordinary Ethereum wallets still use ECDSA, so the system as a whole is not post-quantum.</p>
             </details>
             <details><summary>What runs in this tab?</summary>
@@ -141,6 +148,7 @@
           <h1 class="app-actions">
             <a href="#swap" id="swap-tokens">Swap</a>
             <a href="#transfer" id="send-tokens">Transfer</a>
+            <a href="#multicall" id="multicall-tokens" class="has-payments" hidden>Multicall</a>
           </h1>
         </div>
         <div class="actions" id="wallet-tools">
@@ -204,6 +212,14 @@
               <h2 id="send-heading">Send on L2</h2>
               <button id="transfer-faucet" type="button" class="text" disabled>+ Add test A</button>
             </div>
+            <div id="sources" hidden>
+              <div class="tabs" role="group" aria-label="Send from">
+                <button type="button" data-source="user" aria-pressed="true">Browser · ML-DSA</button>
+                <button type="button" data-source="proxy" aria-pressed="false">Wallet proxy</button>
+              </div>
+              <p id="source-info"></p>
+            </div>
+            <p id="pair-intro" hidden>Bring two L2 accounts to the same balance. Your Chiado wallet proxy pays only the difference for each.</p>
             <div class="tabs" role="group" aria-label="Token to send">
               <button type="button" data-token="A" aria-pressed="true"><span class="coin a">A</span> Token A</button>
               <button type="button" data-token="B" aria-pressed="false"><span class="coin b">B</span> Token B</button>
@@ -215,9 +231,26 @@
               </div>
               <input id="send-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="send-balance">
             </div>
-            <label for="send-to">Recipient’s MinEEZ L2 address</label>
+            <div class="recipient-row">
+              <label for="send-to">Recipient’s MinEEZ L2 address</label>
+              <select id="send-type" aria-label="Recipient address type" class="has-payments" hidden>
+                <option value="l2">MinEEZ address</option>
+                <option value="wallet">Chiado wallet</option>
+              </select>
+            </div>
             <textarea id="send-to" rows="2" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip"></textarea>
-            <p id="send-tip">Paste the address from the recipient’s L2 account. Using an Ethereum wallet address can leave tokens inaccessible.</p>
+            <button type="button" id="send-mine" class="text" hidden>My Chiado wallet</button>
+            <div id="second-destination" hidden>
+              <div class="recipient-row">
+                <label for="send-second">Second recipient</label>
+                <select id="second-type" aria-label="Second recipient address type">
+                  <option value="l2">MinEEZ address</option>
+                  <option value="wallet">Chiado wallet</option>
+                </select>
+              </div>
+              <textarea id="send-second" rows="2" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x…" aria-describedby="send-tip"></textarea>
+            </div>
+            <p id="send-tip">Paste the address from the recipient’s MinEEZ account.</p>
             <p id="send-error" role="alert"></p>
             <button id="review-transfer" class="button primary wide" disabled>Loading rollup…</button>
           </form>
@@ -234,6 +267,10 @@
           <div id="receive-tip" hidden>
             <h3>Receiving in another browser?</h3>
             <p>Connect there and choose <strong>Copy address</strong> under <strong>Your L2 address</strong>. Each browser profile gets its own key, even with the same Ethereum wallet. Refresh after the transfer to see the new balance.</p>
+          </div>
+          <div id="multi-tip" hidden>
+            <h3>Try it with two browsers</h3>
+            <p>Add test A to your wallet proxy. Use your browser address and a second MinEEZ address from another profile. Set a target above both balances. Review shows both payouts and the maximum total debit.</p>
           </div>
         </div>
       </div>
@@ -285,12 +322,12 @@
     <section id="send-review">
       <div id="send-total"></div>
       <dl>
-        <dt>From your L2 account</dt><dd id="send-from"></dd>
-        <dt>To the recipient’s L2 account</dt><dd id="send-recipient"></dd>
+        <dt id="send-from-label">From your L2 account</dt><dd id="send-from"></dd>
+        <dt id="send-recipient-label">To the recipient’s L2 account</dt><dd id="send-recipient"></dd>
       </dl>
-      <p>Check the full address. An L2 transfer is final and has no pool fee or token approvals.</p>
-      <p>Your wallet pays Chiado gas and sends 0 xDAI. The gateway calls this method <code>postSwap</code> even for a direct transfer.</p>
-      <p class="account-note">Signing sends the ML-DSA transfer to the attester before the wallet prompt. Declining that prompt cannot revoke the L2 signature.</p>
+      <p id="send-check">Check the full address. Tokens stay on L2. There is no pool fee or token approval.</p>
+      <p id="send-method"></p>
+      <p id="send-authorization" class="account-note"></p>
       <div class="actions">
         <button id="edit-transfer" class="button light">Edit</button>
         <button id="confirm-transfer" class="button primary">Sign &amp; send</button>

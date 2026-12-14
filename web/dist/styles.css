@@ -209,7 +209,7 @@ body:has(.app-page:not([hidden])) { background: var(--bg) }
 .stats b.good { color: var(--green) }
 /* Explorer */
 .search-bar { margin-block: 2rem 1.25rem }
-input[type=search],#fund-amount,#send-to { padding: .75rem 1rem; border: 1px solid #cdd8e9; border-radius: 9px; background: white; font-size: 1rem; line-height: 1.3 }
+input[type=search],#fund-amount,#send-to,#send-second { padding: .75rem 1rem; border: 1px solid #cdd8e9; border-radius: 9px; background: white; font-size: 1rem; line-height: 1.3 }
 input[type=search] { flex: 1; max-width: 500px }
 .inventory { margin-top: 1.7rem; align-items: start; flex-wrap: wrap }
 .inventory:empty { display: none }
@@ -248,15 +248,20 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 #send-form .tabs { margin-block: 1.2rem }
 #send-form .tabs button { display: flex; align-items: center; gap: .5rem; justify-content: center }
 #send-form .coin { height: 23px; width: 23px; font-size: .85rem }
-#send-form > label { display: block; margin-top: 1.25rem; font-weight: 550 }
+.recipient-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .6rem; margin-top: 1.1rem; font-weight: 550 }
+.recipient-row select { background: white; color: var(--blue); font: inherit; font-size: .92rem; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; max-width: 100% }
+#sources .tabs { margin-bottom: .65rem }
+#pair-intro, #send-tip { margin-top: .75rem }
+#source-info,#pair-intro { color: var(--muted); font-size: .94rem; line-height: 1.5 }
+#send-mine { margin-top: .25rem; text-align: left; font-size: .93rem; overflow-wrap: anywhere }
 #send-amount { margin-top: .6rem }
-#send-to { display: block; width: 100%; margin-block: .45rem; font: .9rem/1.5 var(--mono); color: var(--ink); field-sizing: content; min-height: 3rem; max-height: 8rem; overflow-wrap: anywhere; resize: vertical }
+#send-to,#send-second { display: block; width: 100%; margin-block: .45rem; font: .9rem/1.5 var(--mono); color: var(--ink); field-sizing: content; min-height: 3rem; max-height: 8rem; overflow-wrap: anywhere; resize: vertical }
 #send-tip,#send-review p { font-size: .93rem; line-height: 1.5; color: var(--muted) }
 #send-error:not(:empty) { color: #b13626; margin-top: .75rem; font-size: .94rem }
 #review-transfer { margin-top: 1.2rem }
-#receive-tip { padding-top: 1.25rem; margin-top: 1.5rem; border-top: 1px solid var(--line) }
-#receive-tip h3 { font-size: 1.08rem; letter-spacing: -.025em }
-#receive-tip p { font-size: .94rem; margin: .55rem 0 0 }
+#receive-tip,#multi-tip { padding-top: 1.25rem; margin-top: 1.5rem; border-top: 1px solid var(--line) }
+#receive-tip h3,#multi-tip h3 { font-size: 1.08rem; letter-spacing: -.025em }
+#receive-tip p,#multi-tip p { font-size: .94rem; margin: .55rem 0 0 }
 #send-total { font-size: 2rem; font-weight: 620; letter-spacing: -.05em; margin: .8rem 0; overflow-wrap: anywhere }
 #send-review dl { border-block: 1px solid var(--line); padding-block: 1rem }
 #send-review dt { color: var(--muted); font-size: .9rem; margin-bottom: .2rem }
@@ -401,6 +406,10 @@ dialog form,dialog .actions { margin-top: 1.2rem }
 @media (max-width:750px) {
   #swap .page-title { align-items:end; column-gap:.5rem }
   #swap .page-title h1 { font-size:clamp(1.86rem,8vw,2.4rem) }
+  #swap .page-title h1:has(#multicall-tokens:not([hidden])) { font-size:clamp(1.26rem,6.45vw,2rem); gap:.55em }
+  #sources .tabs button { white-space: normal }
+  #send-heading { font-size:1.16rem }
+  #transfer-faucet { flex-shrink:0; font-size:.87rem }
   #swap .lead { font-size:1rem }
   #swap .app-grid { margin-top:1.15rem }
   #swap.app-page { padding-top:1.6rem }

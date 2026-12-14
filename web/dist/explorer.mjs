@@ -5,6 +5,9 @@ const sig = step => step?.call?.method?.split('(')[0] || step?.op
 function title(batch) {
   const entries = batch.entries
   const ops = entries.flatMap(e => e.steps)
+  if (entries.length===8 && ops.filter(s=>sig(s)==='transfer').length===2 &&
+      ops.filter(s=>sig(s)==='balanceOf').length===6) return 'L1 multicall'
+  if (entries.length===1 && entries[0].kind==='deferred' && sig(ops[0])==='transfer') return 'Wallet proxy transfer'
   if (ops.length === 1 && ops[0].op === 'Transfer') return 'L2 transfer'
   if (entries.length > 1 && entries[0].kind !== entries.at(-1).kind) return 'Mixed batch'
   if (entries.length === 5 && ops.some(op => sig(op) === 'burn')) return 'Deposit and swap'
@@ -37,7 +40,14 @@ function inspect(batch, history) {
   const n = batch.entries.filter(e => e.effective).length
   const amount = (change, symbol) => format(change.before,18) + ' to ' + format(change.settled,18) + ' ' + symbol
   const transfer = transferOf(batch, history)
-  if (transfer) {
+  if (transfer?.pair) {
+    const t = transfer.balances
+    body.append(node('p','', 'A single Chiado transaction consumed all eight ledger calls. The proxy spent ' +
+      transfer.amount + ' to bring both accounts to ' + t[5] + '.'),
+      fields({'Wallet proxy':transfer.from,'Proxy balance':t[0]+' → '+t[7],
+        'First recipient':transfer.payouts[0].to,'First payment':t[1]+' + '+t[3]+' → '+t[5],
+        'Second recipient':transfer.payouts[1].to,'Second payment':t[2]+' + '+t[4]+' → '+t[6]}))
+  } else if (transfer) {
     body.append(node('p','',transfer.amount + ' moved between two L2 accounts. The pool and vault balances stayed the same.'),
       fields({'From L2':transfer.from,'To L2':transfer.to}))
   } else if (batch.entries.length === 4 && n === 4) {

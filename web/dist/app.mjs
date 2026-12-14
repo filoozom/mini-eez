@@ -5,12 +5,15 @@ import {networkSession} from './wallet.mjs'
 import {setupTransfer, transferOf} from './transfer.mjs'
 import deployment from './deployment.mjs'
 
-const pages = {swap:$('#swap'), transfer:$('#swap'), activity:$('#activity')}
-let page, account = 'user', state, last, operation, busy = false, selectedBatch
+const payments = Boolean(deployment.payments)
+for (const el of $$('.has-payments')) show(el,payments)
+const pages = {swap:$('#swap'), transfer:$('#swap'), ...(payments && {multicall:$('#swap')}), activity:$('#activity')}
+let page, account = 'user', source = 'user', state, last, operation, busy = false, selectedBatch
 const live = networkSession(deployment, run)
 const active = () => Boolean(live.wallet && state?.user)
-// Transfers only use the browser's L2 balance. Preserve the swap account selection.
-const visibleAccount = () => page === 'transfer' ? 'user' : account
+const isTransfer = () => page === 'transfer' || page === 'multicall'
+const visibleAccount = () => page === 'multicall' ? 'proxy' : page === 'transfer' ? source : account
+const isDeposit = kind => ['deposit','fund','proxyFund'].includes(kind)
 const keyProblem = () => active() && visibleAccount() === 'user' && live.keyProblem()
 const readOnly = () => state?.readOnly
 const pending = () => Boolean(live.pending)
@@ -65,12 +68,12 @@ async function navigate() {
   page = Object.hasOwn(pages,route) || route === 'architecture' ? route : 'overview'
   if (previous !== page) {
     for (const dialog of $$('dialog[open]')) dialog.close()
-    if (!busy && !pending() && (page === 'transfer' || previous === 'transfer')) preview()
+    if (!busy && !pending() && (isTransfer() || ['transfer','multicall'].includes(previous))) preview()
   }
   for (const section of [$('#home'),$('#swap'),$('#activity')]) show(section,section === (pages[page] || $('#home')))
   current('nav a, .app-actions a', page)
-  document.title = 'MinEEZ · ' + ({swap:'Swap',transfer:'Transfer',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
-  const inApp = page === 'swap' || page === 'transfer'
+  document.title = 'MinEEZ · ' + ({swap:'Swap',transfer:'Transfer',multicall:'Multicall',activity:'Activity',architecture:'Architecture',overview:'Synchronous rollup'})[page]
+  const inApp = page === 'swap' || isTransfer()
   $('#open-app').href = inApp ? '#activity' : '#swap'
   $('#open-app').textContent = inApp ? 'Batches' : 'Open dApp'
   if (page === 'architecture') $('#architecture').scrollIntoView()
@@ -130,10 +133,13 @@ function preview() {
 function trace() {
   const running = operation || pending()
   const action = operation || live.pendingAction?.action || last?.action
-  const deposit = ['deposit','fund'].includes(action)
-  const transfer = action === 'transfer' || (!action && page === 'transfer')
+  const deposit = isDeposit(action)
+  const pair = action === 'topup' || (!action && page === 'multicall')
+  const pay = action === 'pay' || (!action && page === 'transfer' && source === 'proxy')
+  const transfer = pay || pair || action === 'transfer' || (!action && page === 'transfer')
   const settled = last && !running
-  $('#trace-title').textContent = transfer ? (settled ? 'Transfer receipt' : 'Transfer path') :
+  $('#trace-title').textContent = pair ? (settled ? 'Multicall receipt' : 'Eight calls from L1') :
+    transfer ? (settled ? 'Transfer receipt' : 'Transfer path') :
     settled ? (deposit ? 'Deposit receipt' : 'Swap receipt') : deposit ? 'Deposit path' : 'Transaction path'
   const tag = $('#trace-status')
   tag.className = settled ? 'tag good' : 'tag'
@@ -142,19 +148,36 @@ function trace() {
     ? (transfer ? last.transfer.amount + ' sent' : deposit ? format(last.added,18) + ' A deposited' :
         format(last.paid,18) + ' A swapped for ' + format(last.added,18) + ' B') +
       ' in block ' + numbered(last.block) + '.'
+    : pair ? 'The Chiado contract uses the balances returned by EEZ to decide both payments. If any check fails, the whole transaction reverts.'
+    : pay ? 'One Chiado transaction spends from your proxy’s L2 balance. Your browser key is not needed.'
     : transfer ? 'Send test A or B directly between MinEEZ accounts. No swap, pool fee or token approval is involved.'
     : deposit ? 'The faucet supplies test A to the vault. Your selected account receives the same amount on L2.'
     : account === 'user'
       ? 'Your browser signs five calls with ML-DSA-44. Your wallet posts the batch and pays Chiado gas.'
       : 'The L1 contract uses its own L2 balance. It consumes four prepared calls in a single transaction.'
-  const steps = transfer ? [
+  const steps = pair ? [
+    ['read','Read three balances','','','','','Get the proxy balance and both recipient balances from the L2 ledger.'],
+    ['ledger','Pay two shortfalls','','','','','Subtract each balance from the target. Check the combined cost against your cap and transfer twice.'],
+    ['approve','Check three balances','','','','','Read both recipients and the proxy again. Verify both targets and the exact debit.']
+  ] : pay ? [
+    ['approve','Authorize on Chiado','','','','','Your wallet calls the payment router. The router selects your proxy.'],
+    ['read','Post the batch','','','','','EEZ verifies the attestation and prepares the ledger call.'],
+    ['ledger','Transfer on L2','','','','','Your proxy calls the L2 ledger and checks that the transfer succeeded.']
+  ] : transfer ? [
     ['approve','Sign on L2','','','','','The browser signs the token, amount, recipient and nonce.'],
     ['read','Post on Chiado','','','','','The attester checks the transfer. Your wallet pays the gas.'],
     ['ledger','Update balances','','','','','The L2 ledger debits the sender and credits the recipient.']
   ] : deposit ? [['mint','Mint A','','','','','The L1 faucet issues test tokens.'],
     ['vault','Deposit A','','','','','The vault holds the tokens as backing.'],
     ['ledger','Credit A','','','','','The L2 ledger records the new balance.']] : routes[account]
-  $('#trace').replaceChildren(...steps.map(([symbol,name,,,,,desc], i) => {
+  const actual = settled && last.transfer?.calls
+  const displayed = actual ? actual.map((call,i) => {
+    const names = ['Proxy before','First balance','Second balance','First transfer','Second transfer','First after','Second after','Proxy after']
+    const method = call.method.split('(')[0]
+    return ['done',pair ? (i+1) + '. ' + names[i] : 'L2 transfer', '', '', '', '',
+      method + '() · ' + last.transfer.balances[i] + ' · EEZ log ' + last.logs[i]]
+  }) : steps
+  $('#trace').replaceChildren(...displayed.map(([symbol,name,,,,,desc], i) => {
     const li = node('li',settled ? 'done' : '')
     const pic = node('span','icon')
     pic.append(icon(settled ? 'done' : symbol,20))
@@ -168,7 +191,9 @@ function trace() {
   receipt.replaceChildren()
   if (!settled) return
   if (transfer) {
-    receipt.append(node('b','','Recipient on L2'),node('code','recipient-id',last.transfer.to))
+    for (const payout of last.transfer.payouts || [last.transfer]) {
+      receipt.append(node('b','',pair ? payout.amount + ' to' : 'Recipient on L2'),node('code','recipient-id',payout.to))
+    }
   }
   const row = node('div','row')
   row.append('Transaction',copyButton(node('button','hash-button'),last.receipt.hash,'Transaction hash'))
@@ -199,7 +224,8 @@ function identity() {
     $('#copy-address').removeAttribute('aria-label')
     return
   }
-  $('#identity-title').textContent = user ? 'Your L2 address' : 'Your L1 contract address'
+  $('#identity-title').textContent = user ? 'Your L2 address' :
+    visibleAccount()==='proxy' ? 'Your wallet proxy on L2' : 'Your L1 contract address'
   const problem = keyProblem()
   if (problem) {
     $('#key-result').className = 'key-error'
@@ -214,17 +240,23 @@ function identity() {
 }
 
 function render() {
-  const sending = page === 'transfer'
+  const sending = isTransfer()
+  const multi = page === 'multicall'
+  const sender = multi ? 'proxy' : source
   show($('#trade'),!sending)
   show($('#send-form'),sending)
-  show($('#receive-tip'),sending)
-  transferForm.render({owner:active() ? state.user : null, busy, pending:pending(),
+  show($('#receive-tip'),sending && !multi)
+  show($('#multi-tip'),multi)
+  transferForm.render({owner:active() ? state[sender] : null, source:sender, multi, payments,
+    opposite:active() ? state[sender==='proxy' ? 'user' : 'proxy'] : null, busy, pending:pending(),
     readOnly:readOnly(), ready:Boolean(state), keyProblem:keyProblem()})
   press('[data-account]', 'account', account)
   identity()
   $('#account-note').textContent = visibleAccount() === 'user'
     ? 'Your ML-DSA key stays in this browser for this site. Another browser gets a different L2 account. If you clear site data, your wallet cannot recover the key.'
-    : 'This contract has its own L2 balance. The same Ethereum wallet can use it in another browser without an ML-DSA signature.'
+    : visibleAccount()==='proxy'
+      ? 'This L2 balance belongs to your wallet proxy. Reconnect the same Chiado wallet from any browser to use it.'
+      : 'This contract has its own L2 balance. The same Ethereum wallet can use it in another browser without an ML-DSA signature.'
   show($('#check-pending'), pending())
   $('#wallet').textContent = live.wallet ? 'Disconnect ' + short(live.wallet) : 'Connect wallet'
   const info = $('#wallet-info')
@@ -248,7 +280,8 @@ function render() {
       active() ? 'Read-only on Chiado. You can check your key and refresh balances.' :
       'Read-only on Chiado. Connect your wallet to view your L2 address and check the local key.')
     : (deployment.localTest ? 'Local Anvil · Disposable accounts only.' :
-      sending ? 'Send from your browser’s L2 account. Your Ethereum wallet pays the gas on Chiado.' :
+      multi ? 'One Chiado transaction makes eight synchronous calls to the MinEEZ ledger.' :
+      sending ? 'Tokens stay on L2. Your Ethereum wallet pays the gas on Chiado.' :
         'Gnosis Chiado · Approve each post in your wallet. Transactions use test xDAI for gas.')
   for (const el of $$('[data-account], #amount, #wallet, #refresh, #refresh-activity'))
     el.disabled = busy || pending()
@@ -322,14 +355,15 @@ async function perform(action, n, transfer) {
       const index = data.index
       const latest = state.batches[index]
       const receipt = {action,batch:index+1,block:latest.block,receipt:data.receipt}
-      if (action === 'transfer') {
+      if (['transfer','pay','topup'].includes(action)) {
         const sent = transferOf(latest,state)
         if (!sent) throw new Error('Expected an L2 transfer. Inspect the batch in Activity.')
-        last = {...receipt,transfer:sent}
-        progress('Transfer settled. Sent ' + sent.amount + '. Refresh the receiving browser to see the balance.')
+        last = {...receipt,transfer:sent,logs:latest.entries.map(e=>e.consumptionLog)}
+        progress(sent.pair ? 'Multicall settled. Sent ' + sent.amount + ' across two accounts.' :
+          'Transfer settled. Sent ' + sent.amount + '. Refresh the receiving browser to see the balance.')
       } else {
         const calls = latest.entries.flatMap(e => e.steps.map(s => s.call))
-        const deposit = ['deposit','fund'].includes(action)
+        const deposit = isDeposit(action)
         const added = deposit ? n : BigInt(action === 'demo' ? calls[2].args[2] : calls[2].result)
         last = {...receipt,paid:n,added,calls:deposit ? null : calls}
         progress((deposit ? 'Deposit' : 'Swap') + ' settled. Balances updated.')
@@ -356,6 +390,11 @@ for (const el of $$('[data-account]')) el.onclick = () => {
   preview()
   render()
 }
+for (const el of $$('[data-source]')) el.onclick = () => {
+  source = el.dataset.source
+  preview()
+  render()
+}
 $('#amount').oninput = () => { preview(); updateQuote() }
 $('#trade .max').onclick = () => {
   $('#amount').value = format(state[account].a,18)
@@ -371,7 +410,7 @@ $('#trade').onsubmit = event => {
 $('#faucet').onclick = $('#transfer-faucet').onclick = () => {
   $('#fund-validation').textContent = ''
   const source = visibleAccount()
-  $('#fund-description').textContent = (source === 'user' ? 'L2 account ' : 'L1 contract ') + state[source].address
+  $('#fund-description').textContent = ({user:'L2 account ',proxy:'Wallet proxy ',demo:'L1 contract '})[source] + state[source].address
   $('#fund-note').textContent = $('#account-note').textContent
   $('#fund').showModal()
   $('#fund-amount').select()
@@ -384,12 +423,12 @@ $('#fund-form').onsubmit = event => {
     return
   }
   $('#fund').close()
-  perform(visibleAccount() === 'user' ? 'deposit' : 'fund',n)
+  perform(({user:'deposit',proxy:'proxyFund',demo:'fund'})[visibleAccount()],n)
 }
 for (const el of $$('.close,.cancel')) el.onclick = () => el.closest('dialog').close()
 const transferForm = setupTransfer(live, {
   connect: () => perform('connect'),
-  submit: intent => perform('transfer',BigInt(intent.amount),intent),
+  submit: intent => perform(intent.kind,BigInt(intent.amount),intent),
   preview
 })
 if (deployment.localTest) $('#network-name').textContent = 'Local Anvil'

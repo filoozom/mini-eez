@@ -36,7 +36,7 @@ def wallet_test(page, base, capture):
         assert method in ("eth_chainId", "eth_call", "eth_sendTransaction", "eth_getTransactionReceipt")
         if method == "eth_sendTransaction":
             tx = req["params"][0]
-            assert tx["to"].lower() == deployment["gateway"].lower()
+            assert tx["to"].lower() in (deployment["gateway"].lower(), deployment["payments"].lower())
             assert tx["from"] == user and tx["value"] == "0x0"
             sends.append(tx["data"][:10])
             tx["gas"] = "0x500000"
@@ -183,7 +183,7 @@ def wallet_test(page, base, capture):
     page.locator("#send-max").click()
     expect(page.locator("#send-amount")).to_have_value("150")
     requests.clear()
-    for invalid in ("0xab", "0x" + "00"*20, address, user, accounts["demo"], deployment["gateway"]):
+    for invalid in ("0xab", "0x" + "00"*20, address, accounts["demo"], deployment["gateway"], deployment["payments"]):
         page.locator("#send-to").fill(invalid)
         page.locator("#review-transfer").click()
         expect(page.locator("#send-error")).not_to_be_empty()
@@ -254,6 +254,75 @@ def wallet_test(page, base, capture):
     if capture:
         other.screenshot(path=str(capture / "mineez-send-mobile.png"))
     other.keyboard.press("Escape")
+    # A normal ML-DSA transfer credits the wallet's counterfactual spending address.
+    page.locator("#send-tokens").click()
+    page.locator("[data-token=A]").click()
+    page.locator("#send-mine").click()
+    expect(page.locator("#send-to")).to_have_value(user)
+    page.locator("#send-amount").fill("20")
+    page.locator("#review-transfer").click()
+    expect(page.locator("#send-recipient-label")).to_contain_text("wallet proxy")
+    proxy = page.locator("#send-recipient").inner_text()
+    assert proxy.lower() not in (user.lower(),address.lower(),accounts["demo"].lower())
+    assert user.lower() in page.locator("#send-review").inner_text().lower()
+    assert rpc("eth_getCode",[proxy,"latest"]) == "0x"
+    if capture:
+        page.screenshot(path=str(capture / "mineez-pay-wallet.png"))
+    page.locator("#confirm-transfer").click()
+    expect(page.locator("#progress")).to_contain_text("Transfer settled")
+    assert sends[-1] == "0x68c2a86f" and rpc("eth_getCode",[proxy,"latest"]) == "0x"
+    # The second profile can spend that same balance with the same Chiado wallet.
+    other.locator("#refresh").click()
+    other.locator("[data-source=proxy]").click()
+    expect(other.locator("#account-id")).to_have_text(proxy)
+    expect(other.locator("#send-balance")).to_have_text("Balance 20 A")
+    expect(other.locator("#check-key")).to_be_hidden()
+    other.locator("#send-mine").click()
+    expect(other.locator("#send-to")).to_have_value(destination)
+    other.locator("#send-amount").fill("2")
+    other.locator("#review-transfer").click()
+    expect(other.locator("#send-authorization")).to_contain_text("No ML-DSA")
+    other.locator("#confirm-transfer").click()
+    expect(other.locator("#progress")).to_contain_text("Transfer settled")
+    expect(other.locator("#send-balance")).to_have_text("Balance 18 A")
+    assert rpc("eth_getCode",[proxy,"latest"]) != "0x"
+    other.locator("[data-source=user]").click()
+    expect(other.locator("#send-balance")).to_have_text("Balance 7.125 A")
+    page.locator("#refresh").click()
+    page.locator("#multicall-tokens").click()
+    expect(page.locator("#account-id")).to_have_text(proxy)
+    expect(page.locator("#send-balance")).to_have_text("Balance 18 A")
+    page.locator("#send-to").fill(destination)
+    page.locator("#send-second").fill(destination)
+    page.locator("#send-amount").fill("10")
+    page.locator("#review-transfer").click()
+    expect(page.locator("#send-error")).to_contain_text("different recipients")
+    page.locator("#second-type").select_option("wallet")
+    page.locator("#send-second").fill(rpc("eth_accounts")[6])
+    for width in (320,390,810,1440):
+        page.set_viewport_size({"width":width,"height":920})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),width
+        if capture and width in (390,1440):
+            page.screenshot(path=str(capture / f"mineez-multicall-{width}.png"),full_page=True)
+    page.locator("#review-transfer").click()
+    expect(page.locator("#send-total")).to_have_text("12.875 A")
+    expect(page.locator("#send-review")).to_contain_text("First payment · 2.875 A")
+    expect(page.locator("#send-review")).to_contain_text("Second payment · 10 A")
+    if capture:
+        page.screenshot(path=str(capture / "mineez-multicall-review.png"))
+    page.locator("#confirm-transfer").click()
+    expect(page.locator("#progress")).to_contain_text("Multicall settled")
+    expect(page.locator("#send-balance")).to_have_text("Balance 5.125 A")
+    expect(page.locator("#trace li")).to_have_count(8)
+    expect(page.locator("#trace li").last).to_contain_text("5.125 A")
+    if capture:
+        page.screenshot(path=str(capture / "mineez-multicall-receipt.png"),full_page=True)
+    page.locator("#last-result a").click()
+    expect(page.locator(".batch[open]")).to_contain_text("L1 multicall")
+    expect(page.locator(".batch[open]")).to_contain_text("8 of 8 applied")
+    expect(page.locator(".batch[open]")).to_contain_text("7.125 A + 2.875 A")
+    expect(page.locator(".batch[open] h3")).to_have_count(8)
+    page.locator("#open-app").click()
     # A keyless host can help the recipient check ownership without an attester.
     def keyless(route):
         response = route.fetch()
@@ -276,7 +345,7 @@ def wallet_test(page, base, capture):
     expect(other.locator("#key-result")).to_contain_text("missing")
     assert other.evaluate("localStorage.length") == 0
     other.close()
-    assert len(sends) == 6
+    assert len(sends) == 9
     page.evaluate("window.walletEvents.accountsChanged([])")
     expect(page.locator("#wallet")).to_have_text("Connect wallet")
     expect(page.locator("#faucet")).to_be_disabled()
@@ -296,13 +365,13 @@ def wallet_test(page, base, capture):
     expect(page.locator("#identity-origin")).to_contain_text("Key unavailable")
     for selector in ("#review-transfer", "#submit-swap", "#faucet", "#transfer-faucet"):
         expect(page.locator(selector)).to_be_disabled()
-    assert len(sends) == 6 and page.evaluate("localStorage.length") == 0
+    assert len(sends) == 9 and page.evaluate("localStorage.length") == 0
     sibling.close()
     page.locator("#wallet").click()
     expect(page.locator("#submit-swap")).to_have_text("Connect wallet")
     expect(page.locator("#identity")).to_be_hidden()
     expect(page.locator("#account-id")).to_be_empty()
-    print("PASS  Key checks, six Anvil approvals, pending receipt recovery and transfers between two browser profiles")
+    print("PASS  Nine Anvil approvals, receipt recovery, wallet proxy control across profiles and eight-call top-up")
 
 
 def exercise(page, base, capture):
