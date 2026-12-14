@@ -1,6 +1,25 @@
 # MinEEZ implementation review
 
-**12 December 2026 · [Rollup 5 registered on Chiado](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a) · [Run the website locally](../docs/DOCKER_HANDOFF.md)**
+**Updated 14 December 2026 · [Rollup 5 registered on Chiado](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a) · [Run the website locally](DOCKER_HANDOFF.md)**
+
+## Live Chiado verification
+
+The [five Solidity guides](BUILDER.md) each link to a finalized transaction. The
+[Explorer](explorer.png) combines L1 events with independently replayed L2 entries.
+One Chiado transaction deploys each function and its single-use account, posts one
+batch to EEZ and executes the calls. A read can advance the batch count without
+changing the root. The [balance check](function-receipt.png) demonstrates this.
+
+Through [block 24,466,767](https://gnosis-chiado.blockscout.com/block/24466767),
+the native and browser implementations agreed on the balances, supply and roots
+of **16 batches with 41 L2 entries**. We checked the corresponding receipts
+containing 254 L1 logs. The Zisk emulator reproduced all 16 public-input digests.
+Chiado still trusts the registered ECDSA attester for execution correctness.
+The [verification script](../web/check-examples.mjs) checks the five examples
+and both spending paths with `node web/check-examples.mjs --sourcify`. To repeat
+the emulator check, [export the live witnesses](../README.md#reproduce-a-batch-in-the-zisk-emulator).
+
+## Offline replay from 12 December
 
 [Open the recorded replay](demo.html) · [Inspect the JSON](demo.json) · [Run it yourself](../README.md) · [Read the wire format](../SPEC.md)
 
@@ -17,7 +36,7 @@ The subsequent deployment registered it on the public registry at block 24,440,2
 The public and fork deployments have different vaults and genesis roots. Use the
 [Chiado manifest](../contracts/deployments/chiado.json) for live reads.
 
-## What changed for the dApp
+## Earlier payment router demo
 
 **14 December 2026 update.** The [payment router](../contracts/src/MiniPayments.sol)
 was deployed at block 24,457,471. An ordinary browser-signed transfer credited

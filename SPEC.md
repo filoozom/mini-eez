@@ -443,7 +443,9 @@ devnet registry. Details are in `contracts/README.md`.
 ## Browser wallet path
 
 The browser uses the same STF, domain, witness and public inputs as the native node.
-The WebAssembly builder accepts these intents for the configured deployment.
+The public site exposes the Solidity builder as its only transaction screen. The
+WebAssembly builder and test attester retain the following intents for compatibility
+with existing clients, tooling and the on-chain history.
 
 | Action | Authorized operation | EEZ entries |
 | --- | --- | --- |
@@ -482,6 +484,24 @@ rollup, call hash and queue position, in order before `BrowserBatch`. It checks 
 resulting root against the registry before building. If another poster
 changes the root, browser replay stops. The gateway path does not require an external
 L1 bundle relay. The separate native relay supports partial settlement and retry.
+
+### Explorer evidence
+
+The explorer numbers recognized posts in replay order and links each batch to the
+outer L1 transaction. For every decoded token operation the node reads the relevant
+balances from the pre-state and the settled state. A read-only batch has an entry
+and receipt even when the state root is unchanged. The UI distinguishes native L2
+transaction hashes from prepared cross-chain call hashes.
+
+`GET /api/receipt?tx=<hash>` exposes a successful Chiado transaction only if its
+receipt contains a `BrowserBatch` from a configured poster. The server checks its
+position in the canonical block. The browser matches the replayed post, gateway
+data hash, the EEZ shared public input and the intermediate roots against those
+logs. For each deferred entry it requires the corresponding `ExecutionConsumed`.
+It checks the factory event, token movements and balance return logs against
+the decoded execution plan for Solidity and historical fixed-plan runs. The
+transaction view uses the L1 RPC for metadata and event availability. It does
+not independently prove consensus or receipt inclusion.
 
 ### Solidity functions on Chiado
 

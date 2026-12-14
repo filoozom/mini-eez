@@ -1,7 +1,7 @@
 # MinEEZ on Chiado
 
 Start with the **keyless stack**. It serves the architecture walkthrough,
-live quotes and a read-only view of Chiado rollup 5. Only enable signing on a
+the Solidity editor and a read-only explorer for Chiado rollup 5. Only enable signing on a
 host authorized to hold the registered test attester. **Never request or mount the
 deployment key, a browser wallet seed, the repository SSH key or a project `.env`.**
 
@@ -48,7 +48,7 @@ precedence. If port 8080 is busy, export `MINI_PORT=18080` before starting and u
 that port throughout. Open [the website](http://127.0.0.1:8080/) using the exact
 origin. `/api/state` should include `"readOnly":true`. The health checks exercise
 local services. The state request also tests Chiado connectivity and registration.
-Choose **Swap on Chiado**. Check for a live quote with posting disabled.
+Open [Builder](http://127.0.0.1:8080/#builder), choose **Split between both accounts** and select **Check code**. The submit button should say **Read-only site**.
 
 ## What runs
 
@@ -60,14 +60,14 @@ flowchart LR
     RPC -->|HTTPS| Chain["rpc.chiadochain.net"]
     API -.->|Unix socket only| Signer["Optional offline signer"]
     Key["Read-only secret file"] --> Signer
-    Wallet["Browser wallet"] -->|user approval and gas| Gateway["Gateway, payment router or Solidity factory on Chiado"]
+    Wallet["Browser wallet"] -->|user approval and gas| Gateway["Solidity factory on Chiado"]
     Browser -->|simulate and request approval| Wallet
     Browser -.->|public source after deployment| Sourcify["Sourcify"]
 ```
 
 | Service | UID and GID | Access |
 | --- | --- | --- |
-| `web` | `101:101` | Only published website port, bound to `127.0.0.1`. Static files and three API routes. A 16 MiB private tmpfs holds nginx scratch files. |
+| `web` | `101:101` | Only published website port, bound to `127.0.0.1`. Static files and four API routes. A 16 MiB private tmpfs holds nginx scratch files. |
 | `api` | `10002:10001` | Two internal networks. No published port or internet route. Only the signing overlay mounts the socket directory, read-only. |
 | `rpc` | `10003:10003` | No published port. Filters JSON-RPC reads and uses a fixed HTTPS endpoint. Rejects redirects. This service needs outbound DNS and HTTPS. |
 | `signer` | `1000:10001` by default | No network adapter beyond loopback. Only this process gets the key. Its writable 512 KiB tmpfs holds the Unix socket. |
@@ -127,8 +127,8 @@ checks the witness, fixed deployment, allowed operations, account authority
 and root transition in Rust, then returns an ECDSA signature. It never accepts a
 digest for blind signing. Treat the API, RPC data and signer as trusted components.
 The browser verifies the result. The wallet simulates and posts a single transaction
-and pays test gas. The destination is the configured gateway, wallet payment
-router or Solidity factory, depending on the action. No funded
+and pays test gas. Builder posts to the configured Solidity factory. The signer
+also supports the original gateway and wallet payment router. No funded
 server account is required. This is a trusted testnet demo with no production proof.
 
 ## Serve mineez.gcd.ovh
@@ -162,12 +162,13 @@ curl -fsS https://mineez.gcd.ovh/api/state
 curl -fsS https://mineez.gcd.ovh/api/attester
 ```
 
-Check `readOnly`, then open [Swap](https://mineez.gcd.ovh/#swap), [Transfer](https://mineez.gcd.ovh/#transfer),
-[Builder](https://mineez.gcd.ovh/#builder), [Multicall](https://mineez.gcd.ovh/#multicall) and
-[Activity](https://mineez.gcd.ovh/#activity). The ML-DSA key lives in local site
-storage. The same wallet on localhost and on the public domain will see different
-L2 accounts. Clearing storage loses access. The L1 contract tab follows the
-Ethereum address across browsers.
+Check `readOnly`. Open [Builder](https://mineez.gcd.ovh/#builder) and
+[Explorer](https://mineez.gcd.ovh/#explorer). Forward the entire query string to
+`GET /api/receipt?tx=<hash>`. The three other routes are `GET /api/state`,
+`GET /api/attester` and `POST /api/attest`. Preserve same-origin behavior for all four.
+The ML-DSA key lives in local site storage. The same wallet on localhost and the
+public domain sees different browser accounts. Clearing storage loses access.
+The wallet proxy follows the Chiado wallet across browsers.
 
 ## Update an existing signed installation
 
@@ -185,31 +186,24 @@ export MINI_PUBLIC_ORIGIN=https://mineez.gcd.ovh
 mini_signed up --build --wait
 mini_signed ps
 curl -fsS https://mineez.gcd.ovh/api/attester
-curl -fsS https://mineez.gcd.ovh/api/state | grep -F 0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e >/dev/null
-curl -fsS https://mineez.gcd.ovh/builder.mjs | grep compileFunction
-curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0xe3b259f44f2607997c51AA082114BC2bA27aB272
-curl -fsS https://mineez.gcd.ovh/api/state | grep -F 0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c >/dev/null
-curl -fsS https://mineez.gcd.ovh/transfer.mjs | grep setupTransfer
-curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0x0C6F939F793fCA9996D7274f1899Fc61A915043d
+curl -fsS https://mineez.gcd.ovh/guides.mjs | grep 'Send to an ML-DSA account'
+curl -fsS https://mineez.gcd.ovh/receipt.mjs | grep verifiedReceipt
+curl -fsS 'https://mineez.gcd.ovh/api/receipt?tx=0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29' | grep -F '"block":24466763' >/dev/null
 ```
 
-For a keyless installation use `mini_compose` instead and skip the attester check.
-Reload the dApp without clearing site storage. Connect the same wallet, compare the
-full **L2 account** address and choose **Check key**. A keyless host supports these
-checks. [Sending tokens](../web/README.md#send-test-tokens-between-browsers) requires
-the signing overlay. The contracts are already deployed. Keep the existing signer,
-rollup, browser storage and same-origin API. No public L2 RPC is required.
-See [wallet proxies and multicalls](../web/README.md#wallet-proxies-and-multicalls).
+For a keyless installation use `mini_compose` and skip the attester check.
+Reload without clearing site storage. Compare the full **ML-DSA account** address
+with your saved address and choose **Check key**. A keyless host supports these checks.
+The contracts are already deployed. Keep the existing signer, rollup, browser data
+and same-origin API. No public L2 RPC is required.
 
-Before spending any gas, open [Builder](https://mineez.gcd.ovh/#builder).
-Choose **Split 2 A** and **Check code**. Then choose **See Check funds on Chiado**
-for the [verified two-account read](BUILDER.md#reproduce-the-public-run).
-In [Multicall](https://mineez.gcd.ovh/#multicall) choose **Inspect all eight calls**.
-The example in block 24,457,533 should show
-both recipients reaching 0.5 A and eight applied entries. A separate read-only
-check, `node web/check-payments.mjs`, uses the public archive RPC from your
-checkout. It needs no key or change to the Docker egress rules. The site retries
-short RPC rate limits twice for reads. For longer interruptions, refresh later.
+Open [the transfer example](https://mineez.gcd.ovh/#guide/send), then **See this run on Chiado**.
+Expect the L1 receipt for block 24,466,763 and three matching L2 entries. In
+[the split example](https://mineez.gcd.ovh/#guide/split), look for five entries
+and two different recipients. These checks use no gas. The [full guide](BUILDER.md)
+explains all five runs. From a checkout with Node 22+, `node web/check-examples.mjs --sourcify`
+recompiles the published functions and checks both spending paths against finalized
+Chiado data. This runs outside Docker. Keep the existing container egress limits.
 
 ## Before exposing the site
 

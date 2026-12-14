@@ -1,18 +1,27 @@
 # MinEEZ
 
-A minimal non-EVM L2 that makes synchronous calls to and from Gnosis Chiado (L1) through the EEZ
-protocol. The design is in [`SPEC.md`](SPEC.md). The state is a Merkle trie (`crates/trie`). A batch is
-re-executed from a witness that holds only the trie paths it touches, and every batch is bound to its
-poster (`bindMsgSenderInPublicInput = true`).
+Write a short Solidity function on Gnosis Chiado (L1) that reads a MinEEZ balance (L2) and uses the result on its next line.
+**One wallet transaction deploys the function, posts one batch to EEZ and executes the calls.**
 
-**[Website preview](docs/website.png) · [Solidity editor](docs/BUILDER.md) · [Multicall](docs/multicall.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
+[Open Builder](https://mineez.gcd.ovh/#builder) · [Follow a real transaction](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29) · [Architecture](https://mineez.gcd.ovh/#architecture) · [Docker setup](docs/DOCKER_HANDOFF.md)
 
-**Status, 14 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
-The website runs the Rust builder in WebAssembly. An optional service verifies
-the witness and signs with the registered test attester. Your browser wallet posts to
-the gateway, payment router or Solidity factory and pays Chiado gas. Use test tokens only. Browser accounts sign with ML-DSA-44.
-L1 trusts one ECDSA attester. The Zisk guest runs in the emulator. A production proof
-and live testing of the native sequencer's external bundle relay remain open.
+[![MinEEZ Builder with a locked Solidity signature and five examples](docs/builder.png)](docs/BUILDER.md)
+
+## Choose an example
+
+Each [walkthrough](docs/BUILDER.md) includes the code, a real Chiado receipt, how to read it and what to try next. You can inspect every run without a wallet.
+
+| Solidity example | What you get | Who can spend next? |
+| --- | --- | --- |
+| [Send to an ML-DSA account](docs/examples/send.md) | 1 A on L2 | The recipient’s ML-DSA key can sign a transfer on L2. |
+| [Keep it in my wallet proxy](docs/examples/proxy.md) | 1 A on L2 | Your Chiado wallet must start a cross-chain call for every spend. |
+| [Split between both accounts](docs/examples/split.md) | 1 A in each L2 account | Each half keeps its own spending rule. |
+| [Withdraw to Chiado](docs/examples/withdraw.md) | 1 B in your L1 wallet | Your Ethereum wallet controls an ERC-20 on Chiado. |
+| [Check available funds](docs/examples/check.md) | One or two balance reads | No money moves. The batch count advances. |
+
+**The first two examples differ by one recipient.** Both lock the token in the same Chiado vault. A native transfer from an ML-DSA account needs no L1 call by its owner. A publisher still pays to settle that batch on Chiado. [Compare both spending paths](docs/BUILDER.md#who-controls-the-balance).
+
+Builder can spend only the faucet tokens it mints in the current run. Existing balances stay untouched. **Test tokens only.** Chiado rollup 5 uses a trusted ECDSA test attester. See the [limitations](#limits-and-untested-paths).
 
 ## Run the website with Docker
 
@@ -22,56 +31,20 @@ cd mini-eez
 docker compose --env-file /dev/null -f docker-compose.yaml up --build --wait
 ```
 
-Open [the website](http://127.0.0.1:8080/) and walk through the
-[architecture](http://127.0.0.1:8080/#architecture). [Inspect Chiado rollup 5](http://127.0.0.1:8080/#activity)
-or choose **Swap on Chiado** for a live quote. [Transfer tokens](http://127.0.0.1:8080/#transfer)
-opens the transfer form even before you connect.
-In [Builder](http://127.0.0.1:8080/#builder), write a Solidity function that calls MinEEZ
-from Chiado. Load **Split 2 A**, check the code and look at the L2 interfaces without
-connecting a wallet. A signing-enabled host can deploy and execute it in one transaction.
-The [walkthrough](docs/BUILDER.md) includes a [finalized two-account balance check](https://gnosis-chiado.blockscout.com/tx/0x5d7059d57c76e02896ed31cc0d31253b08a4299bb16b90a6c3e07b9a2d02893c).
-Run `node web/check-function.mjs --sourcify` to recompile and verify that example.
+Open the [local website](http://127.0.0.1:8080/). The default stack is read-only and requires no keys.
+The [Builder](http://127.0.0.1:8080/#builder) compiles Solidity in your browser. The [Explorer](http://127.0.0.1:8080/#explorer) replays Chiado events, matches the L1 receipt and shows how balances changed.
+[Preview the website](docs/website.png) · [Read a walkthrough](docs/guide.png) · [Trace a transaction](docs/explorer.png) · [See verified source](docs/function-receipt.png)
 
-The default stack needs no keys, login, build toolchain or extra checkout. It serves
-the checked-in WASM, replays Chiado events in your browser and checks the resulting root. Stop it with
-`docker compose --env-file /dev/null -f docker-compose.yaml down`.
+For live runs, [enable the registered attester](docs/DOCKER_HANDOFF.md#enable-signing-only-on-an-authorized-host).
+Your connected wallet pays test gas. Builder shows both L2 addresses and balances. **Check key** verifies your saved ML-DSA key locally. A different browser, profile, wallet or website origin has a different key. Clearing site data can permanently lock you out of this account. The wallet proxy follows your Chiado wallet across browsers.
 
-Connect your wallet and select **L2 account** to see [your full MinEEZ address](docs/identity.png).
-**Check key** signs and verifies a local test message without gas. Compare the address
-with the one you saved. The same Ethereum wallet gets a different L2 key in another
-browser profile. Clearing site data loses the key. The **L1 contract** tab has its own balance.
+[Updating a running server](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation) takes a rebuild of the existing Compose stack. Preserve the origin, attester and browser data. The Rust state machine runs in WebAssembly in the browser. The private `rpc` service reads Chiado. The website needs no public L2 RPC.
 
-For wallet transactions, the operator must first [enable the registered attester](docs/DOCKER_HANDOFF.md#enable-signing-only-on-an-authorized-host).
-Choose **+ Add test A**, approve the deposit, then **Swap A for B** to try a swap.
-To [send A or B between browsers](web/README.md#send-test-tokens-between-browsers), copy
-the receiving browser’s L2 address and choose **Transfer** in the original browser.
-Each action uses one wallet transaction.
+The [website guide](web/README.md) covers deployments, receipt verification, local development and tests. The [specification](SPEC.md) describes the non-EVM L2, Merkle trie, partial witnesses and binding of a batch to its poster. See the [public addresses](contracts/deployments/chiado.json), [19 deployment receipts](docs/chiado-receipts.json) and [example receipts](docs/chiado-examples.json).
 
-To keep tokens on L2 and spend them with your regular Chiado wallet, choose
-**Transfer → My Chiado wallet**. Review the wallet and its separate MinEEZ proxy
-address. Reconnect that wallet on any device and select **Wallet proxy** to
-send back to a browser account. **Multicall** uses the proxy to top up two
-accounts in [one transaction with eight L2 calls](web/README.md#wallet-proxies-and-multicalls).
+## Explore the protocol offline
 
-**See the [finalized Chiado example](web/README.md#finalized-chiado-example).**
-In [block 24,457,533](https://gnosis-chiado.blockscout.com/tx/0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e)
-the proxy read three L2 balances, sent 0.25 A and 0.5 A, then read all three
-balances again. Both recipients finished at 0.5 A. Open [Multicall](http://127.0.0.1:8080/#multicall)
-and choose **Inspect all eight calls**. The keyless stack can display this receipt.
-To verify it directly against Chiado with Node 22+, run `node web/check-payments.mjs`.
-
-Existing installations should [update both services and the website](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation).
-Older clients can miss payment and function events. Keep the website, signer and followers on the same release.
-
-[Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
-with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's
-private `rpc` service reads Chiado L1. The website needs no public L2 RPC.
-
-The [website guide](web/README.md) covers the trust model, deployments, local server
-and tests. [Public addresses](contracts/deployments/chiado.json) and
-[all 19 deployment receipts](docs/chiado-receipts.json) are included for verification.
-
-[Open the recorded demo](docs/demo.html) · [Try your own swaps](#try-your-own-swaps) · [Read the review and walkthrough](docs/REVIEW.md) · [Guest measurements](guest/README.md)
+[Open the recorded demo](docs/demo.html) · [Try your own swaps in the CLI](#try-your-own-swaps) · [Read the review and walkthrough](docs/REVIEW.md) · [Guest measurements](guest/README.md)
 
 To explore the [recorded run](docs/demo.json) in a terminal, only Python 3.9+ is needed.
 
@@ -226,7 +199,7 @@ It has no P2P.
   `registrationBlock`. Each block range costs one `eth_getLogs` call on the EEZ address
   (`BatchPosted` and `ExecutionConsumed`). A `BatchPosted` that names our rollup gives the post's
   tx hash. The follower gets the `postAndVerifyBatch` calldata from a direct EEZ transaction
-  or a `BrowserBatch` event from the configured gateway or payment router. `batch.callData` holds our inputs.
+  or a `BrowserBatch` event from a configured gateway, payment router or factory. `batch.callData` holds our inputs.
   What took effect is read from that receipt's `L2TxSkipped` logs and from the same block's
   `ExecutionConsumed(hash, rid, queueIndex)` logs. `mini_core::replay` then computes the new state.
   The node checks the batch layout and two invariants before publishing state and receipts together.
@@ -357,6 +330,7 @@ export MINI_L1_RPC=https://rpc.chiadochain.net MINI_DEPLOYMENTS=contracts/deploy
 target/release/mini-node check
 target/release/mini-node history | python3 tools/replay.py
 node web/check-chiado.mjs
+node web/check-examples.mjs --sourcify
 ```
 
 ### Separate native sequencer deployment
@@ -418,10 +392,10 @@ Users send L2 txs with `mini-node send` and L1→L2 txs with `cast send --rpc-ur
   receipts of included L2 txs are rebuilt from L1 by the follower; receipts of L1 front txs,
   `dropped`/`rejected` receipts and `failedAttempts` are lost.
 - **The signer binds the caller of EEZ.** The native sequencer binds its poster EOA.
-  The website binds the immutable gateway contract. A different EEZ caller cannot reuse
-  that signature. The outer wallet pays gas. The gateway restricts the batch shape,
-  checks the final root and creates the L1 demo account per wallet. An immediate L2 swap
-  still requires the L2 user's signature. The browser only replays gateway events.
+  The Solidity builder binds the factory that posts the batch. A different EEZ caller
+  cannot reuse that signature. The outer wallet pays gas. The factory checks the batch
+  and final root. The temporary account enforces the agreed calls. An immediate L2 swap
+  still requires the L2 user's signature. The browser replays events from configured gateways, payment routers and factories.
   Operating a second direct poster on this rollup can make browser replay stop if the
   derived root diverges. A future permissionless prover needs a separate freshness rule.
 - **Followers stop on a derivation mismatch.** Changed entries or a missing state-changing
