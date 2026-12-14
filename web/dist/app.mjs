@@ -5,6 +5,7 @@ import {guides} from './guides.mjs'
 import {explorer,loadingExplorer} from './explorer.mjs'
 import {networkSession} from './wallet.mjs'
 import {setupBuilder} from './builder.mjs'
+import {setupNative} from './native.mjs'
 import deployment from './deployment.mjs'
 
 const live=networkSession(deployment,run)
@@ -41,16 +42,31 @@ const description=$('#session-description').textContent
 setupArchitecture()
 exampleMenu()
 const builder=setupBuilder(live,perform)
+const native=setupNative(live,perform)
 if(deployment.localTest) $('#network-name').textContent='Local Anvil'
 
 function render(){
   const connected=Boolean(live.wallet && state?.user && state?.proxy)
+  const [,start,operation]=routeParts()
+  const onL2=page==='builder' && start==='l2'
+  $('#builder').dataset.start=onL2?'l2':'l1'
+  $('#builder-heading').textContent=onL2?'Run an L2 function':'Write a Solidity function'
+  for(const a of $$('.builder-side a')){
+    if(a.id===(onL2?'start-l2':'start-l1')) a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  }
+  for(const section of $$('#solidity-lab,#code-lab > details:not(#native-how)')) show(section,!onL2)
+  show($('#native-lab'),onL2)
+  show($('#native-how'),onL2)
   show($('#wallet'),page==='builder')
   show($('#open-app'),page!=='builder')
   $('#wallet').textContent=live.wallet?'Disconnect '+short(live.wallet):'Connect wallet'
   for(const button of $$('#wallet,#refresh,#refresh-activity,#check-key,#check-pending')) button.disabled=busy
   show($('#check-pending'),Boolean(live.pending))
-  $('#session-description').textContent=state?.readOnly?'Read-only site. Compile in your browser and explore previous runs for free.':description
+  $('#session-description').textContent=onL2?(state?.readOnly?
+    'Read-only site. Explore the operations and balances of previous L2 transactions.':
+    'Choose a fixed sequence of operations. Your browser key signs on MinEEZ. Your wallet pays Chiado gas.'):
+    state?.readOnly?'Read-only site. Compile in your browser and explore previous runs for free.':description
   show($('#identity'),connected)
   if(connected){
     for(const [who,addr,copy] of [['user','account-id','copy-address'],['proxy','proxy-id','copy-proxy']]){
@@ -89,7 +105,8 @@ function render(){
     faucet.rel='noopener noreferrer'
     info.append(' · ',faucet)
   }
-  builder.render({state,page,busy})
+  builder.render({state,page:onL2?'native':page,busy})
+  native.render({state,busy,onL2,operation})
   if(page==='stf') renderSTF(state,routeParts()[1],$('#network').dataset.state==='failed')
 }
 
@@ -120,7 +137,7 @@ function navigate(){
   }
   if(page==='guide') guidePage(id)
   document.title='MinEEZ · '+(page==='guide'?guides[id].title:
-    {builder:'Solidity builder',stf:'State transition function',explorer:'Explorer',architecture:'How it works',overview:'Synchronous rollup'}[page])
+    {builder:id==='l2'?'L2 functions':'Solidity builder',stf:'State transition function',explorer:'Explorer',architecture:'How it works',overview:'Synchronous rollup'}[page])
   render()
   if(page==='builder' && Object.hasOwn(guides,id)){
     builder.load(id)
@@ -164,6 +181,7 @@ async function perform(action,n,review){
     if(!read) {
       const latest=state.batches[state.index]
       if(action==='solidity') builder.settled(latest,state,review)
+      else native.settled(latest,state,action)
       progress('Settled in block '+numbered(latest.block)+'.',latest.post)
     } else if(live.pending) progress('Check the pending receipt before posting again. This will not send another transaction.',live.pending)
     else progress('')

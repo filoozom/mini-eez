@@ -5,6 +5,7 @@
 !dist/app.mjs
 !dist/architecture.mjs
 !dist/stf.mjs
+!dist/native.mjs
 !dist/deployment.mjs
 !dist/explorer.mjs
 !dist/receipt.mjs

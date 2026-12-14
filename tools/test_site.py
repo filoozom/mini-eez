@@ -36,7 +36,8 @@ def wallet_test(page, base, capture):
         assert method in ("eth_chainId", "eth_call", "eth_getCode", "eth_sendTransaction", "eth_getTransactionReceipt")
         if method == "eth_sendTransaction":
             tx = req["params"][0]
-            assert tx["to"].lower() == deployment["functions"].lower()
+            target = {"0xec2c0c4e": "functions", "0x68c2a86f": "gateway"}[tx["data"][:10]]
+            assert tx["to"].lower() == deployment[target].lower()
             assert tx["from"] == user and tx["value"] == "0x0"
             sends.append(tx["data"][:10])
             tx["gas"] = "0x7fffff"
@@ -191,6 +192,49 @@ def wallet_test(page, base, capture):
     expect(other.locator("#review-function")).to_be_disabled()
     other.close()
 
+    page.locator("#start-l2").click()
+    native = page.locator("#native-dialog")
+    page.locator("#native-amount").fill("0.1")
+    operations = {"swap": 5, "release": 1, "return": 2, "withdraw": 1, "transfer": 1}
+    for i, (action, count) in enumerate(operations.items()):
+        page.locator(f"[data-native={action}]").click()
+        page.locator("#native-review").click()
+        expect(native).to_be_visible(timeout=25000)
+        expect(native).to_contain_text(who)
+        expect(native).to_contain_text(user)
+        expect(page.locator("#native-review-steps li")).to_have_count(count)
+        approved = json.loads(page.locator("#native-raw").text_content())
+        assert int(approved["nonce"]) == i and len(approved["operations"]) == count
+        assert len(approved["digest"]) == 66
+        assert len(sends) == len(scenarios) + i
+        if action == "swap":
+            snap(page, capture, "native-review", full=False)
+            native.locator(".close").click()
+            expect(native).to_be_hidden()
+            assert len(sends) == len(scenarios)
+            page.locator("#native-review").click()
+        page.locator("#native-submit").click()
+        result = page.locator("#native-receipt")
+        expect(result).to_be_visible(timeout=25000)
+        expect(result).to_contain_text("settled", timeout=25000)
+        assert sends[len(scenarios):] == ["0x68c2a86f"] * (i + 1)
+        if action == "withdraw":
+            expect(result).to_contain_text("sent 0.1 A to your Chiado wallet")
+        if action == "swap":
+            expect(result).to_contain_text("5 calls to Chiado")
+            snap(page, capture, "native-result")
+            result.locator("a").click()
+            matched(page)
+            expect(page.locator(".signed-calls li")).to_have_count(5)
+            expect(page.locator(".signed-calls li").last).to_contain_text("amount returned by step 3")
+            snap(page, capture, "native-explorer")
+            page.go_back()
+            expect(page.locator("#native-lab")).to_be_visible()
+        print(f"PASS  Browser reviewed and settled L2 {action}, {count} operations", flush=True)
+    expect(page.locator("#browser-balance")).to_contain_text("1.7 A")
+    expect(page.locator("#proxy-balance")).to_contain_text("2.1 A")
+    page.locator("#start-l1").click()
+
     page.evaluate("window.walletEvents.accountsChanged([])")
     expect(page.locator("#wallet")).to_have_text("Connect wallet")
     expect(page.locator("#identity")).to_be_hidden()
@@ -205,7 +249,7 @@ def wallet_test(page, base, capture):
     expect(page.locator("#key-result")).to_contain_text("missing")
     expect(page.locator("#identity-origin")).to_contain_text("Key unavailable")
     expect(check).to_be_disabled()
-    assert len(sends) == len(scenarios) and page.evaluate("localStorage.length") == 0
+    assert len(sends) == len(scenarios) + len(operations) and page.evaluate("localStorage.length") == 0
     sibling.close()
     page.locator("#wallet").click()
     expect(page.locator("#identity")).to_be_hidden()
@@ -407,6 +451,16 @@ def exercise(page, base, capture, mode):
     snap(page, capture, "builder")
     code = page.locator("#function-code")
     editor_test(page, code, capture)
+    page.locator("#start-l2").click()
+    expect(code).to_be_hidden()
+    for action, count in (("transfer", 1), ("return", 2), ("withdraw", 1), ("release", 1), ("swap", 5)):
+        page.locator(f"[data-native={action}]").click()
+        expect(page.locator("#native-steps li")).to_have_count(count)
+        expect(page.locator("#native-review")).to_have_text("Read-only site" if mode == "read-only" else "Connect & review")
+    expect(page.locator("#native-token")).to_be_disabled()
+    snap(page, capture, "native-swap")
+    page.locator("#start-l1").click()
+    expect(code).to_have_value(STARTER)
     expect(page.locator("[data-example]")).to_have_count(5)
     for name in ("send", "proxy", "split", "withdraw", "check"):
         page.locator(f"[data-example={name}]").click()

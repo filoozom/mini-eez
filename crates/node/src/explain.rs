@@ -194,15 +194,7 @@ fn describe(raw: &[u8]) -> Result<Value> {
                 let mut calls = e.l2ToL1Calls.iter().zip(results);
                 let mut steps = Vec::new();
                 for op in &tx.body.ops {
-                    let mut step = match op {
-                        Op::Transfer { token, to, amount } => json!({"op":"Transfer","to":to_l1(*to),
-                            "token":to_l1(*token),"amount":amount_text(amount)}),
-                        Op::L1Call { .. } => json!({"op":"L1Call"}),
-                        Op::BridgeOut { token, amount, .. } => json!({"op":"BridgeOut",
-                            "token":to_l1(*token),"amount":amount_text(amount)}),
-                        Op::BridgeIn { token, amount } => json!({"op":"BridgeIn",
-                            "token":to_l1(*token),"amount":amount_text(amount)}),
-                    };
+                    let mut step = operation(op);
                     if !matches!(op, Op::Transfer { .. }) {
                         let (call, result) = calls.next().context("missing executed call")?;
                         step["call"] =
@@ -232,6 +224,24 @@ fn describe(raw: &[u8]) -> Result<Value> {
         "preRoot":out.roots[0], "proposedRoot":out.roots.last(), "publicInputsHash":digest,
         "callDataBytes":w.call_data.len(), "witnessBytes":raw.len(), "trieBytes":pre.trie.encode().len(),
         "keysTouched":out.post_state.touched.as_ref().map(|keys|keys.len()),"entries":entries}))
+}
+
+/// The same operation description is used for unsigned review and replay.
+pub fn operation(op: &Op) -> Value {
+    match op {
+        Op::Transfer { token, to, amount } => json!({"op":"Transfer","to":to_l1(*to),
+            "token":to_l1(*token),"amount":amount_text(amount)}),
+        Op::L1Call { target, data } => json!({"op":"L1Call","target":to_l1(*target),"data":hex::encode_prefixed(data)}),
+        Op::BridgeOut { token, amount, dest } => {
+            let to = match dest {
+                mini_stf::Dest::OwnProxy => "OwnProxy".to_string(),
+                mini_stf::Dest::L1Address(address) => to_l1(*address).to_string(),
+            };
+            json!({"op":"BridgeOut","token":to_l1(*token),"amount":amount_text(amount),"to":to})
+        }
+        Op::BridgeIn { token, amount } => json!({"op":"BridgeIn",
+            "token":to_l1(*token),"amount":amount_text(amount)}),
+    }
 }
 
 fn amount_text(v: &Amount) -> String {

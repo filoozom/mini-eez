@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 enum Action {
     Deposit,
     Builder,
-    Release(Address),
+    Release(Address, mini_stf::Dest),
     Return(Address),
     ContractSwap,
     Swap,
@@ -60,15 +60,26 @@ impl Plan {
             Some("deposit") => (Action::Deposit, as_addr(&intent["user"])?),
             Some("fund") => (Action::Deposit, as_addr(&snapshot["demo"])?),
             Some("demo") => (Action::ContractSwap, as_addr(&snapshot["demo"])?),
-            Some(kind @ ("release" | "return")) => {
+            Some(kind @ ("release" | "return" | "withdraw")) => {
                 let user = checked_address(&intent["user"])?;
                 let token = match intent["token"].as_str() {
                     Some("A") => a_token(d, 0)?,
                     Some("B") => a_token(d, 1)?,
                     _ => bail!("Choose A or B."),
                 };
-                ensure!(d.proxy_of(to_l2(user)) == as_addr(&intent["proxy"])?, "Wrong EEZ proxy.");
-                (if kind == "release" { Action::Release(token) } else { Action::Return(token) }, user)
+                let action = if kind == "withdraw" {
+                    let wallet = checked_address(&intent["to"])?;
+                    ensure!(wallet == as_addr(&snapshot["wallet"])?, "Withdraw only to the connected wallet.");
+                    Action::Release(token, mini_stf::Dest::L1Address(to_l2(wallet)))
+                } else {
+                    ensure!(d.proxy_of(to_l2(user)) == as_addr(&intent["proxy"])?, "Wrong EEZ proxy.");
+                    if kind == "release" {
+                        Action::Release(token, mini_stf::Dest::OwnProxy)
+                    } else {
+                        Action::Return(token)
+                    }
+                };
+                (action, user)
             }
             Some("swap") => (Action::Swap, as_addr(&intent["user"])?),
             Some(kind @ ("transfer" | "pay" | "topup")) => {
@@ -162,11 +173,9 @@ impl Plan {
 
     fn ops(&self, d: &Deployment) -> Result<Vec<Op>> {
         match self.action {
-            Action::Release(token) => Ok(vec![Op::BridgeOut {
-                token: to_l2(token),
-                amount: mini_stf::Value::Literal(self.amount),
-                dest: mini_stf::Dest::OwnProxy,
-            }]),
+            Action::Release(token, dest) => {
+                Ok(vec![Op::BridgeOut { token: to_l2(token), amount: mini_stf::Value::Literal(self.amount), dest }])
+            }
             Action::Return(token) => Ok(vec![
                 Op::L1Call {
                     target: to_l2(token),
@@ -184,12 +193,16 @@ impl Plan {
         }
     }
 
+    pub(crate) fn body(&self, d: &Deployment, signer: &Signer, nonce: u64) -> Result<TxBody> {
+        ensure!(to_l1(signer.address()) == self.account, "wallet L2 account mismatch");
+        Ok(TxBody { nonce, ops: self.ops(d)? })
+    }
+
     pub fn signed(&self, d: &Deployment, signer: &Signer, nonce: u64) -> Result<Option<Tx>> {
-        if !matches!(self.action, Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. }) {
+        if !matches!(self.action, Action::Swap | Action::Release(..) | Action::Return(_) | Action::Transfer { .. }) {
             return Ok(None);
         }
-        ensure!(to_l1(signer.address()) == self.account, "wallet L2 account mismatch");
-        Ok(Some(signer.sign(&d.domain(), to_l2(d.vault), TxBody { nonce, ops: self.ops(d)? })))
+        Ok(Some(signer.sign(&d.domain(), to_l2(d.vault), self.body(d, signer, nonce)?)))
     }
 
     pub fn inputs(&self, d: &Deployment, tx: Option<Tx>) -> Result<Vec<Input>> {
@@ -237,13 +250,13 @@ impl Plan {
                 read(token, second),
                 read(token, self.account),
             ],
-            Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. } => {
+            Action::Swap | Action::Release(..) | Action::Return(_) | Action::Transfer { .. } => {
                 let tx = tx.context("missing signed L2 transaction")?;
                 ensure!(to_l1(address_of(&tx.auth.public_key)) == self.account, "wrong account");
                 ensure!(tx.body.ops == self.ops(d)?, "unexpected L2 operations");
                 let words = match self.action {
                     Action::Swap => vec![U256::ONE, U256::ONE, self.quote, U256::ONE, self.quote],
-                    Action::Release(_) => vec![U256::ONE],
+                    Action::Release(..) => vec![U256::ONE],
                     Action::Return(_) => vec![U256::ONE, self.amount],
                     _ => vec![],
                 };
@@ -312,7 +325,7 @@ impl Plan {
             .abi_encode(),
             // The deployed postSwap entry point accepts one immediate signed L2 transaction.
             // A transfer has no outgoing calls and no return data from an L1 pool.
-            Action::Swap | Action::Release(_) | Action::Return(_) | Action::Transfer { .. } => {
+            Action::Swap | Action::Release(..) | Action::Return(_) | Action::Transfer { .. } => {
                 mini_codec::postSwapCall { batch }.abi_encode()
             }
             Action::Pay { token, to } => mini_codec::payCall { batch, token, to, amount }.abi_encode(),

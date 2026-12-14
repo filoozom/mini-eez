@@ -3,7 +3,7 @@ import {quote} from './ui.mjs'
 const address = x => /^0x[0-9a-f]{40}$/i.test(x)
 const sleep = n => new Promise(resolve => setTimeout(resolve, n))
 const hex = data => '0x' + Array.from(data, b => b.toString(16).padStart(2,'0')).join('')
-const layers = kind => kind === 'release' || kind === 'return'
+const layers = kind => kind === 'release' || kind === 'return' || kind === 'withdraw'
 const payment = kind => kind === 'pay' || kind === 'topup'
 const sending = kind => kind === 'transfer' || payment(kind)
 
@@ -184,6 +184,8 @@ export function networkSession(deployment, run, options={}) {
   async function recipient(to, useWallet) {
     if (!address(to)) throw new Error('Paste a full MinEEZ L2 address (0x and 40 hex digits).')
     const same = a => a?.toLowerCase() === to.toLowerCase()
+    if (state.batches.some(b=>same(b.program) || (!b.persistent && same(b.functionAccount))))
+      throw new Error('This address was used for a single run. Choose an account that can spend the tokens.')
     if (!useWallet && !same(wallet) && !state.batches.some(b=>same(b.wallet))) return {to}
     if (!deployment.payments) throw new Error('Wallet proxies are unavailable on this deployment. Use a MinEEZ L2 address.')
     if (same(state.user.address) || same(state.proxy?.address) || same(state.demo.address))
@@ -216,6 +218,29 @@ export function networkSession(deployment, run, options={}) {
     const checked = await run({action:'reviewTransfer',intent,snapshot:{root,demo:snapshot.demo,wallet}})
     if (root !== state?.root || user !== state[from]?.address) throw new Error('Account changed. Review again.')
     return Object.freeze({...intent,...checked,owner:first.owner,secondOwner:second?.owner})
+  }
+
+  async function reviewNative(kind, amount, token, to, options={}) {
+    if(!wallet || pending || !state?.user || state.readOnly) throw new Error('Connect a wallet on a signing-enabled site.')
+    requireSavedKey()
+    if(!['transfer','swap','release','return','withdraw'].includes(kind)) throw new Error('Choose a MinEEZ function.')
+    if(typeof amount!=='bigint' || amount<=0n || amount>10n**24n)
+      throw new Error('Enter a positive amount up to 1,000,000 with at most 18 decimals.')
+    if(!['A','B'].includes(token) || (kind==='swap' && token!=='A')) throw new Error('Choose a supported token.')
+    const source=kind==='return'?state.custody:state.user
+    if(!source || amount>BigInt(source[token.toLowerCase()])) throw new Error(kind==='return'?
+      'There isn’t enough '+token+' in the Chiado proxy. Move tokens there first.':
+      'There isn’t enough '+token+' in this ML-DSA account. Send some to it from Chiado first.')
+    const root=state.root, user=state.user.address, poster=wallet
+    const base={kind,root,user,token,amount:String(amount)}
+    const intent=kind==='transfer'?await reviewTransfer(amount,token,to,options):
+      kind==='swap'?{...base,quote:String(quote(amount,state.pool))}:
+      kind==='withdraw'?{...base,to:wallet}:{...base,proxy:state.l1Proxy}
+    if(intent.quote==='0') throw new Error('The exchange would return zero B. Increase the amount.')
+    const preview=await run({action:'reviewNative',intent,snapshot:{root,wallet,demo:snapshot.demo,quote:intent.quote}})
+    if(poster!==wallet || user!==state?.user?.address || root!==state?.root)
+      throw new Error('Account changed. Review again.')
+    return Object.freeze({intent:Object.freeze(intent),...preview,poster})
   }
 
   async function reviewProgram(steps) {
@@ -263,6 +288,14 @@ export function networkSession(deployment, run, options={}) {
       throw new Error('The active signer does not match this rollup.')
     const root = await ensureWallet()
     if (root !== state.root) throw new Error('Rollup state changed. Refresh balances first.')
+    const reviewed=transfer?.intent?transfer:null
+    if(reviewed){
+      transfer=reviewed.intent
+      if(reviewed.poster!==wallet || transfer.kind!==kind || transfer.user!==state.user.address ||
+        transfer.root!==root || transfer.amount!==String(amount) ||
+        (kind==='swap' && transfer.quote!==String(quote(amount,state.pool))))
+        throw new Error('Account, price or amount changed. Review the L2 transaction again.')
+    }
     const walletProxy = payment(kind) || kind === 'proxyFund'
     if (!['fund','demo'].includes(kind) && !walletProxy) requireSavedKey()
     const from = walletProxy ? state.proxy : state.user
@@ -273,17 +306,18 @@ export function networkSession(deployment, run, options={}) {
     if (program && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==wallet))
       throw new Error('Wallet or balance changed. Review again.')
     if (layers(kind) && (transfer?.kind!==kind || transfer.root!==root || transfer.user!==state.user.address ||
-        transfer.proxy!==state.l1Proxy || transfer.amount!==String(amount))) throw new Error('Review the move again.')
+        (kind==='withdraw'?transfer.to!==wallet:transfer.proxy!==state.l1Proxy) ||
+        transfer.amount!==String(amount))) throw new Error('Review the move again.')
     // Send only the typed calls and creation hash to the attester, never the source.
     const intent = kind==='solidity' ? {
       kind,user:wallet,root,nonce:transfer.nonce,steps:transfer.steps,creationHash:transfer.creationHash
-    } : sending(kind) || kind==='builder' || layers(kind) ? transfer : {
+    } : reviewed || sending(kind) || kind==='builder' || layers(kind) ? transfer : {
       kind:kind === 'proxyFund' ? 'deposit' : kind,amount:String(amount),root,user:from.address,
       quote:quote(amount,state.pool).toString()
     }
     const request = {intent,snapshot:{root,wallet,demo:snapshot.demo,quote:intent.quote}}
-    progress('Building the batch and witness in your browser.')
-    const {witness} = await run({action:'build',...request})
+    progress(reviewed?'Signing the L2 transaction with this browser’s ML-DSA key.':'Building the batch and witness in your browser.')
+    const {witness} = await run({action:'build',...request,...(reviewed && {reviewHash:reviewed.digest})})
     progress('Checking the witness with the test attester.')
     const {proof,digest} = await api('attest',{intent,witness})
     const tx = await run({action:'finish',...request,witness,proof,digest,creation:transfer?.compiled?.creation})
@@ -311,7 +345,7 @@ export function networkSession(deployment, run, options={}) {
       throw new Error('The saved function differs from its Chiado deployment.')
   }
 
-  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, reviewProgram, reviewFunction, checkSource, post,
+  return {connect, disconnect, refresh, checkKey, keyProblem, reviewTransfer, reviewNative, reviewProgram, reviewFunction, checkSource, post,
     get wallet(){return wallet},get newKey(){return newKey},
     get pending(){return pending?.hash},
     get pendingAction(){return pending && {action:pending.kind,n:BigInt(pending.amount)}}}

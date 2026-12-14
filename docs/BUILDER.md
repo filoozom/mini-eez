@@ -2,7 +2,7 @@
 
 [Open Builder](https://mineez.gcd.ovh/#builder) · [See the editor](builder.png) · [Preview a guide](guide.png) · [Explore a real deposit and transfer](https://mineez.gcd.ovh/#explorer/0xcfc368f1b0e27b1f1cea66ca22425535c5c9ca19dfff44a872cc169cde68de29)
 
-New to MinEEZ? [Read what the rollup does](ROLLUP.md) or [compare the two spending paths and the resulting balances](https://mineez.gcd.ovh/#stf).
+New to MinEEZ? [Read what the rollup does](ROLLUP.md) or [compare the two spending paths and the resulting balances](https://mineez.gcd.ovh/#stf). To use your ML-DSA balance, choose [MinEEZ · L2](NATIVE.md).
 
 Start with [Send to an ML-DSA account](examples/send.md). You can inspect every example, read the deployed source and compile changes without a wallet. To publish your own run, use a signing-enabled host and a browser wallet with test xDAI on Gnosis Chiado, chain 10200.
 

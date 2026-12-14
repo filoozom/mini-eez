@@ -216,9 +216,11 @@ export async function handle(request, deployment, rpc, sign) {
     const {witness,intent} = body || {}
     const program = ['builder','solidity'].includes(intent?.kind)
     if (!wallet || !addr(intent?.user) || (!program && !decimal(intent.amount)) ||
-        !['deposit','fund','swap','demo','transfer','pay','topup','builder','solidity','release','return'].includes(intent?.kind) || typeof witness !== 'string' ||
+        !['deposit','fund','swap','demo','transfer','pay','topup','builder','solidity','release','return','withdraw'].includes(intent?.kind) || typeof witness !== 'string' ||
         witness.length > 65538 || !/^0x(?:[\da-f]{2})+$/i.test(witness))
       return reply({error:'Invalid action or witness.'},400)
+    if(intent.kind==='withdraw' && (!addr(intent.to) || intent.to.toLowerCase()!==wallet.toLowerCase() ||
+        !['A','B'].includes(intent.token))) return reply({error:'Withdraw only to your connected wallet.'},400)
     if (program && (intent.user.toLowerCase()!==wallet.toLowerCase() || !hash(intent.nonce) ||
         !Array.isArray(intent.steps) || !intent.steps.length || intent.steps.length>8 ||
         (intent.kind==='solidity' ? !deployment.functions || !hash(intent.creationHash) : !deployment.builder)))

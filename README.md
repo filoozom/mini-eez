@@ -11,6 +11,8 @@ MinEEZ is a token rollup on Gnosis Chiado. A vault on Chiado (L1) holds test ERC
 
 ## Choose an example
 
+**Start on Chiado** to write Solidity. **Start on MinEEZ** to [use the browser key](docs/NATIVE.md) to transfer, withdraw, or call the exchange on Chiado and deposit its result in a single signed L2 transaction.
+
 Each [walkthrough](docs/BUILDER.md) includes the code, a real Chiado receipt, how to read it and what to try next. You can inspect every run without a wallet.
 
 | Solidity example | What you get | Who can spend next? |

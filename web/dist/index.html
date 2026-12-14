@@ -111,7 +111,7 @@
             </details>
             <details><summary>Does every L2 transfer require my Ethereum wallet?</summary>
               <p>A holder of the ML-DSA key can sign a transfer on L2 without calling L1. A batch publisher still has to post it on Chiado to settle it. A spend from the wallet proxy always needs a new cross-chain call from your wallet.</p>
-              <p>All five Builder examples start on Chiado. They only spend fresh faucet tokens. Builder does not send existing account balances.</p>
+              <p>Choose <a class="text" href="#builder/l2/transfer">MinEEZ · L2</a> in Builder to spend your ML-DSA balance. The browser key authorizes the transfer. This site uses your connected Chiado wallet to publish the batch and pay gas.</p>
             </details>
             <details><summary>Why does the batch count increase after a read?</summary>
               <p>Each successful run posts one batch of prepared L2 calls. EEZ matches the function’s requests to that batch and returns each result. A read is recorded, but it does not change the L2 state root. That root is a fingerprint of account state.</p>
@@ -170,7 +170,7 @@
         <h2 id="stf-limits-title">Where the limits are</h2>
         <dl>
           <dt>MinEEZ</dt><dd>No EVM or user contracts on L2. Contracts such as a token exchange run on Chiado. Calls can run one after another, but a cross-chain call can’t start another cross-chain call. Calls carry no native xDAI.</dd>
-          <dt>Builder</dt><dd>Your Solidity runs on Chiado. Use up to eight helper calls, including at least one L2 call. You can read existing balances and spend only fresh test tokens A and B from this run. Builder can’t submit native ML-DSA transfers.</dd>
+          <dt>Builder</dt><dd>On Chiado, write Solidity with up to eight helper calls, including at least one L2 call. On MinEEZ, choose a fixed sequence of operations and sign it with your ML-DSA key. Both paths use test tokens A and B.</dd>
           <dt>Chiado testnet</dt><dd>EEZ checks a trusted server’s ECDSA signature on the batch. It does not verify a zero-knowledge proof here. The batch is public transaction calldata. This deployment uses no blobs. Use test tokens only.</dd>
         </dl>
       </section>
@@ -198,7 +198,8 @@
           <summary>How does a batch settle?</summary>
           <p>A batch groups ordered inputs. Native L2 transactions come first, then requests from Chiado. The browser runs the Rust code in WebAssembly and prepares the inputs, expected results and state roots. A test attester checks and signs the batch.</p>
           <p>EEZ checks the signature when the batch is posted. It processes the native entries and makes the Chiado requests available for matching calls. Only entries that take effect count toward the settled root. Explorer checks the replay against EEZ.</p>
-          <p>In Builder, one wallet transaction deploys your function, posts the batch and runs the function. Every prepared call must match and succeed or the whole transaction reverts. A successful read still uses a batch entry.</p>
+          <p>Starting on Chiado deploys your function, posts the batch and runs the function in one transaction. Each prepared call must match. A successful read still uses a batch entry.</p>
+          <p>Starting on MinEEZ signs one transaction on L2. Your wallet publishes it through the gateway. For example, <a class="text" href="#builder/l2/swap">Exchange A for B</a> makes five calls to Chiado from a single L2 entry.</p>
         </details>
       </div>
       <div class="guide-links">
@@ -213,11 +214,19 @@
           <div class="eyebrow"><span class="slashes"></span>Builder</div>
           <h1 id="builder-heading">Write a Solidity function</h1>
         </div>
+        <div class="builder-side">
+          <span>Start on</span>
+          <div class="tabs" role="group" aria-label="Where to start the transaction">
+            <a id="start-l1" href="#builder">Chiado · L1</a>
+            <a id="start-l2" href="#builder/l2/swap">MinEEZ · L2</a>
+          </div>
+        </div>
       </div>
       <p class="lead" id="session-description">Call MinEEZ from Chiado. One wallet transaction posts the L2 batch and runs your function.</p>
       <div id="function-receipt" hidden></div>
-      <section id="code-lab" aria-label="Solidity editor">
-        <div class="code-columns">
+      <div id="native-receipt" hidden></div>
+      <section id="code-lab" aria-label="Transaction builder">
+        <div class="code-columns" id="solidity-lab">
           <div class="code-main">
             <div class="code-window">
               <div class="row file-bar">
@@ -266,16 +275,57 @@
               <button class="button primary" id="review-function" type="button">Review transaction</button>
               <button type="button" class="text" id="reset-function">Reset</button>
             </div>
-            <div id="function-status">
-              <div id="progress" role="status" aria-live="polite"></div>
-              <button id="check-pending" type="button" class="button light small" hidden>Check pending transaction</button>
-            </div>
           </div>
           <aside id="example-menu" aria-labelledby="example-title">
             <h2 id="example-title">Try an example</h2>
             <div id="example-list"></div>
             <a class="text" id="function-demo" hidden>Inspect a run in Explorer →</a>
           </aside>
+        </div>
+        <section id="native-lab" class="code-columns" aria-labelledby="native-title" hidden>
+          <div class="code-main">
+            <div class="native-form">
+              <div class="micro" id="native-direction"></div>
+              <h2 id="native-title"></h2>
+              <p id="native-summary"></p>
+              <div class="native-amount">
+                <label for="native-amount">Amount</label>
+                <button type="button" class="text" id="native-max">Use balance</button>
+                <div>
+                  <input id="native-amount" type="text" inputmode="decimal" autocomplete="off" maxlength="26" value="1" aria-describedby="native-available">
+                  <select id="native-token" aria-label="Token to spend"><option>A</option><option>B</option></select>
+                </div>
+                <span id="native-available"></span>
+              </div>
+              <div id="native-destination" hidden>
+                <label for="native-recipient">Send to</label>
+                <select id="native-recipient">
+                  <option value="self">My Chiado wallet on L2</option>
+                  <option value="account">Another ML-DSA account</option>
+                  <option value="wallet">Another Chiado wallet on L2</option>
+                </select>
+                <input type="text" id="native-to" aria-label="Recipient address" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" hidden>
+              </div>
+              <p id="native-effect" aria-live="polite"></p>
+              <ol id="native-steps" aria-label="Operations in order"></ol>
+              <p id="native-note"></p>
+            </div>
+            <div class="actions code-actions">
+              <button id="native-review" class="button primary" disabled>Review transaction</button>
+              <a class="text" id="native-example" hidden>See a real example →</a>
+            </div>
+            <p id="native-error" role="alert"></p>
+            <p id="native-funding" hidden><a class="text" href="#builder/send">Get test A from Chiado →</a></p>
+          </div>
+          <aside>
+            <h2>Choose an L2 function</h2>
+            <div id="native-choices"></div>
+            <a class="text" href="#stf">What can MinEEZ execute? →</a>
+          </aside>
+        </section>
+        <div id="function-status">
+          <div id="progress" role="status" aria-live="polite"></div>
+          <button id="check-pending" type="button" class="button light small" hidden>Check pending transaction</button>
         </div>
         <section id="identity" aria-label="Your MinEEZ accounts" hidden>
           <div class="account-row">
@@ -300,7 +350,19 @@
               <p>Your Chiado wallet controls this L2 balance across browsers. Each spend requires a cross-chain call from L1.</p>
             </div>
           </div>
+          <div class="account" id="custody-account" hidden>
+            <div class="row"><h2>Chiado proxy of the ML-DSA account</h2><b id="custody-balance"></b></div>
+            <code id="custody-id"></code>
+            <p>This holds actual ERC-20s on Chiado. Only the L2 key in this browser can tell the proxy to spend them.</p>
+            <div class="actions"><button type="button" class="text" id="copy-custody">Copy address</button><a class="text" href="#builder/l2/return">Bring tokens back to L2 →</a></div>
+          </div>
         </section>
+        <details id="native-how" hidden>
+          <summary>What does my browser sign?</summary>
+          <p>These are fixed sequences of MinEEZ operations. They run in order. A later operation can use an earlier result. MinEEZ has no VM for running your own Solidity on L2.</p>
+          <p>Review shows the exact unsigned operations and the next transaction number. When you choose to sign, the browser signs with ML-DSA and sends the signed request to the test attester. Your private key stays in this browser.</p>
+          <p>Your Chiado wallet then pays to post the batch through the gateway. The gateway method is named <code>postSwap</code> for historical reasons. The signed operations determine what it actually does.</p>
+        </details>
         <details id="call-guide">
           <summary>Available calls and names</summary>
           <div class="reference-grid">
@@ -384,6 +446,21 @@
       <a href="https://github.com/filoozom/mini-eez" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </footer>
+  <dialog id="native-dialog" aria-labelledby="native-dialog-title">
+    <div class="row"><h2 id="native-dialog-title">Review your L2 transaction</h2><button class="close" aria-label="Close dialog">×</button></div>
+    <p id="native-review-summary"></p>
+    <ol id="native-review-steps"></ol>
+    <dl id="native-addresses"></dl>
+    <details>
+      <summary>Exact operations and signing hash</summary>
+      <pre id="native-raw"></pre>
+    </details>
+    <p id="native-authorization">Signing authorizes these operations with this browser’s ML-DSA key. The signed request goes to the test attester before your wallet asks to post it. Declining the gas payment won’t revoke the L2 signature.</p>
+    <div class="actions">
+      <button type="button" class="button light cancel">Edit</button>
+      <button type="button" id="native-submit" class="button primary">Sign L2 &amp; post on Chiado</button>
+    </div>
+  </dialog>
   <dialog id="function-review" aria-labelledby="function-review-title">
     <div class="row"><h2 id="function-review-title">Review your function</h2><button class="close" aria-label="Close dialog">×</button></div>
     <p id="review-count"></p>

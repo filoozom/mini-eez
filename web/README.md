@@ -1,7 +1,7 @@
 # MinEEZ website
 
 MinEEZ is a synchronous non-EVM rollup on Gnosis Chiado, chain 10200, rollup 5.
-The site uses one [Solidity builder](../docs/BUILDER.md) and a [read-only explorer](https://mineez.gcd.ovh/#explorer).
+The site uses one Builder for [Solidity on Chiado](../docs/BUILDER.md) and [signed L2 functions](../docs/NATIVE.md), plus a [read-only explorer](https://mineez.gcd.ovh/#explorer).
 [Mount the attester only on an authorized host](../docs/DOCKER_HANDOFF.md).
 The default Compose stack lets anyone inspect real Chiado history and compile examples without a key.
 
@@ -13,7 +13,8 @@ Start with [the rollup guide](../docs/ROLLUP.md). The [STF walkthrough](https://
 2. Open **Guide** for a step-by-step explanation. **See this example in Explorer** opens the actual run on Chiado.
 3. Compare it with [Keep it in my wallet proxy](../docs/examples/proxy.md). Both functions deposit 1 A and read the amount back. One line selects the receiving L2 account.
 4. Try [Split](../docs/examples/split.md), [Withdraw](../docs/examples/withdraw.md) or [Check available funds](../docs/examples/check.md). The editor owns the signature and the outer braces. Paste a complete example or edit only the body.
-5. On a signing-enabled host, choose **Connect & review** to see expected calls and the actual addresses. Only **Deploy & run on Chiado** requests a wallet transaction.
+5. On a signing-enabled host, choose **Connect & review** to see expected calls and actual addresses. Choose **Deploy & run on Chiado** to request a wallet transaction.
+6. To spend your browser balance, choose **MinEEZ · L2**. Review a transfer, withdrawal or five-call exchange. **Sign L2 & post on Chiado** sends the ML-DSA authorization to the attester, then asks your wallet to pay gas.
 
 Connecting a wallet displays both L2 addresses and balances. **Check key** signs and verifies a local test message without gas. **History** filters the explorer by the selected address.
 
@@ -35,7 +36,7 @@ npm --prefix web/editor run check
 - A browser account uses ML-DSA-44. Receiving funds takes no signature from that key. The key can authorize a future native L2 transfer without the holder sending an L1 transaction. A publisher still includes that signature in a batch on Chiado. The [example transfer](https://mineez.gcd.ovh/#explorer/0x8b7dad561ee87415dc89fdd1819f7b0654352a40faa62ef1403f69de370c42e1) moved 2 A between L2 accounts.
 - A wallet proxy is controlled by the original Chiado wallet through the payment router. Spending its balance requires a new cross-chain call on L1. [See the proxy payment](https://mineez.gcd.ovh/#explorer/0xd96ecdf2d682e345acb01fc7661f7d2c75e2276ad8169249c63ade4a24513748). Only a withdrawal releases the ERC-20 from the vault.
 
-The random ML-DSA seed stays in local site storage, scoped to this vault and connected wallet. Another browser profile or website origin has a different account. Clearing site data can permanently lock you out. The same wallet keeps its proxy across browsers. Builder can spend only freshly minted test tokens. The existing gateway, payment router and earlier plan factory remain supported for replay and integration tests.
+The random ML-DSA seed stays in local site storage, scoped to this vault and connected wallet. Another browser profile or website origin has a different account. Clearing site data can permanently lock you out. The same wallet keeps its proxy across browsers. The gateway, payment router and earlier plan factory remain supported for replay and integration tests.
 
 ## Reading Explorer
 

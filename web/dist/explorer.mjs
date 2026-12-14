@@ -84,7 +84,8 @@ function title(b,state,who){
   if(transfer?.pair) return 'Top up two L2 accounts'
   if(transfer) return (b.entries[0].sender?'ML-DSA transfer':'Wallet proxy transfer')+' · '+transfer.amount
   const ops=b.entries.flatMap(e=>e.steps)
-  if(ops.length===1 && ops[0].op==='BridgeOut') return 'Withdraw to a Chiado proxy'
+  if(ops.length===1 && ops[0].op==='BridgeOut') return ops[0].to==='OwnProxy'?
+    'Withdraw to a Chiado proxy':same(ops[0].to,b.wallet)?'Withdraw to the Chiado wallet':'Withdraw to Chiado'
   if(ops.length===2 && ops[1].op==='BridgeIn') return 'Return proxy funds to L2'
   if(ops.every(op=>sig(op)==='mint')) return 'Deposit to L2'
   if(ops.some(op=>sig(op)==='swapExactIn') || (ops.length===4 && sig(ops[0])==='balanceOf'))
@@ -96,7 +97,8 @@ function entryText(e,b,state,who){
   const s=e.steps[0]
   if(!e.effective || !e.success) return [e.effective?'Call failed':'Entry skipped','See the execution details below.']
   if(e.kind==='immediate') {
-    const action=s.op==='Transfer'? 'Sent '+amount(s.amount,token(state,s.token))+' to '+short(s.to):
+    const action=e.steps.some(s=>sig(s)==='swapExactIn') && e.steps.at(-1).op==='BridgeIn'?'Exchanged tokens and deposited the result':
+      s.op==='Transfer'? 'Sent '+amount(s.amount,token(state,s.token))+' to '+short(s.to):
       s.op==='BridgeOut'?'Released tokens to Chiado':e.steps.at(-1).op==='BridgeIn'?'Returned tokens to L2':'Ran an L2 transaction'
     return [action,'An ML-DSA signature from '+short(e.sender)+' authorized '+count(e.steps.length,'operation')+' on L2.']
   }
@@ -113,6 +115,36 @@ function entryText(e,b,state,who){
     case 'transfer':return ['Sent '+amount(n,symbol)+' on L2',who(call.source,b)+' '+short(call.source)+' paid '+label+'. The tokens stayed on MinEEZ.']
     default:return [sig(s) || 'L2 call','The Chiado contract consumed this prepared result through EEZ.']
   }
+}
+
+// Describe the decoded calls and their actual return words, independent of which
+// Builder example (if any) produced the signed transaction.
+function signedCalls(e,state){
+  const section=node('section','signed-calls')
+  const list=node('ol')
+  const value=(n,asset)=>amount(n,token(state,asset))
+  for(const s of e.steps){
+    const c=s.call
+    const [a,b,n]=c?.args || []
+    let text
+    if(s.op==='BridgeOut' && n && same(c.target,deployment.vault))
+      text='Release '+value(n,a)+' to '+(s.to==='OwnProxy'?'the ML-DSA account’s Chiado proxy':short(b))
+    else if(sig(s)==='approve' && b)
+      text='Approve '+(same(a,deployment.vault)?'the vault':same(a,deployment.amm)?'the exchange':short(a))+' for '+value(b,c.target)
+    else if(sig(s)==='swapExactIn' && b && same(c.target,deployment.amm) && /^\d+$/.test(c.result))
+      text='Exchange '+value(b,a)+' for '+value(c.result,same(a,deployment.tokenA)?deployment.tokenB:deployment.tokenA)
+    else if(s.op==='BridgeIn' && n && same(c.target,deployment.vault)){
+      const word=/^op (\d+) result word 0$/.exec(s.amount)
+      text='Credit '+value(n,a)+' on L2'+(word?' using the amount returned by step '+(Number(word[1])+1):'')
+    }else if(s.op==='Transfer') text='Transfer on L2 to '+short(s.to)
+    else text=sig(s)+(c?.target?' on '+short(c.target):'')
+    const item=node('li')
+    item.append(node('code','',sig(s)),node('span','',text))
+    list.append(item)
+  }
+  section.append(node('h3','','Inside the signed L2 transaction'),list,
+    node('p','',count(e.steps.filter(s=>s.call).length,'call')+' to Chiado in one L2 entry. Expand the entry below for addresses and return data.'))
+  return section
 }
 
 function fields(data){
@@ -511,7 +543,10 @@ function detailPage(state,who,index,focus,run){
   const summary=node('div','batch-count')
   summary.append(node('span','','Batch count'),node('b','mono',index+' → '+(index+1)),
     node('span','',b.preRoot===b.settledRoot?'Root unchanged':'Root changed'))
-  trail.append(header,summary,body)
+  trail.append(header,summary)
+  for(const e of b.entries) if(e.kind==='immediate' && e.effective && e.success && e.steps.length>1)
+    trail.append(signedCalls(e,state))
+  trail.append(body)
   if(b.functionAccount && !state.localTest) trail.append(functionSource(b,run))
   const grid=node('div','trace-grid')
   grid.append(trail,side)

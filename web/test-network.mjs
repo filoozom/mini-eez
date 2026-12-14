@@ -359,6 +359,43 @@ for(const kind of ['release','return']) {
 assert.equal(submissions,16)
 console.log('PASS  Receipt mismatches rejected and L2 ⇄ Chiado proxy balances reconciled')
 
+const nativeBalance=async()=>BigInt(await rpc('eth_call',[{to:d.tokenA,data:'0x70a08231'+wallet.slice(2).padStart(64,'0')},'latest']))
+const walletBefore=await nativeBalance()
+await assert.rejects(session.reviewNative('swap',unit,'B'),/supported token/)
+await assert.rejects(session.reviewNative('return',unit,'A'),/enough/)
+for(const kind of ['withdraw','release','return','swap','transfer']){
+  const n=unit/10n
+  const tx=await session.reviewNative(kind,n,'A',state.proxy.address)
+  const {root,quote}=tx.intent
+  const request={intent:tx.intent,snapshot:{root,wallet,demo:state.demo.address,quote}}
+  assert.match(tx.digest,/^0x[0-9a-f]{64}$/)
+  assert.throws(()=>run({action:'build',...request,reviewHash:'0x'+'00'.repeat(32)}),/changed/)
+  if(kind==='withdraw'){
+    const {witness}=run({action:'build',...request,reviewHash:tx.digest})
+    assert.equal((await send({witness,intent:{...tx.intent,to:owner}})).status,400)
+    assert.equal((await send({witness,intent:{...tx.intent,token:'B'}})).status,422)
+  }
+  const before=state
+  state=await session.post(kind,n,()=>{},tx)
+  const [entry]=state.batches[state.index].entries
+  assert.equal(entry.kind,'immediate')
+  assert.equal(String(entry.nonce),tx.nonce)
+  assert.deepEqual(entry.steps.map(({call,...op})=>op),tx.operations)
+  assert.equal(BigInt(state.user.a)-BigInt(before.user.a),kind==='return'?n:-n)
+  if(kind==='swap'){
+    assert.equal(entry.steps.length,5)
+    assert.equal(entry.steps[4].amount,'op 2 result word 0')
+    assert.equal(BigInt(state.user.b)-BigInt(before.user.b),BigInt(entry.steps[2].call.result))
+    assert.equal(tx.intent.quote,entry.steps[2].call.result)
+  }
+  if(kind==='withdraw') assert.equal(await nativeBalance(),walletBefore+n)
+  if(kind==='release') assert.equal(BigInt(state.custody.a),n)
+  if(kind==='return') assert.equal(BigInt(state.custody.a),0n)
+  await assert.rejects(session.post(kind,n,()=>{},tx),/changed/)
+}
+assert.equal(submissions,21)
+console.log('PASS  Reviewed native operations match the five signed and settled L2 functions')
+
 for(const b of state.batches){
   const res=await fetch(origin+'/api/receipt?tx='+b.post)
   assert.equal(res.status,200)

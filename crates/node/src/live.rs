@@ -71,7 +71,16 @@ pub fn request(req: Value) -> Result<Value> {
                 let out = mini_core::execute_batch(&session.state, &session.d.domain(), &data)?;
                 plan.program.as_ref().context("expected program")?.report(&out)
             }
-            Some("build") => session.build(&plan),
+            Some("reviewNative") => session.review_native(&plan),
+            Some("build") => {
+                if let Some(hash) = req.get("reviewHash") {
+                    ensure!(
+                        session.review_native(&plan)?["digest"] == *hash,
+                        "The signed operations changed. Review the transaction again."
+                    );
+                }
+                session.build(&plan)
+            }
             Some("finish") => session.finish(&plan, &req),
             _ => bail!("unknown action"),
         }
@@ -234,6 +243,20 @@ impl Session {
         Ok(json!({"source":"Chiado gateway","live":true,"registry":d.eez,"chainId":d.chain_id,"rollupId":d.rollup_id,
             "root":root,"initialRoot":d.initial_root,"l1Block":snapshot["l1Block"],"blockHash":snapshot["blockHash"],
             "l1Proxy":self.signer.as_ref().map(|s|d.proxy_of(s.address()).to_checksum(None)),"vault":d.vault,"inventory":inventory,"pool":snapshot["pool"],"user":user,"demo":demo,"proxy":proxy,"batches":batches}))
+    }
+
+    // Generate the exact unsigned transaction body in the same code path used
+    // at signing. Reviewing never creates a signature or shares a witness.
+    fn review_native(&self, plan: &Plan) -> Result<Value> {
+        let signer = self.signer.as_ref().context("connect wallet")?;
+        let nonce = self.state.nonce(signer.address()).map_err(|_| anyhow::anyhow!("missing nonce"))?;
+        let body = plan.body(&self.d, signer, nonce)?;
+        let digest = mini_stf::crypto::signing_hash(&self.d.domain(), to_l2(self.d.vault), &body);
+        Ok(json!({
+            "nonce":nonce.to_string(),
+            "digest":hex::encode_prefixed(digest),
+            "operations":body.ops.iter().map(explain::operation).collect::<Vec<_>>(),
+        }))
     }
 
     fn build(&self, p: &Plan) -> Result<Value> {

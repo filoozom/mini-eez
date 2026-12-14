@@ -701,3 +701,91 @@ dialog form,dialog .actions { margin-top: 1.2rem }
   .stf-values td,.stf-values th { font-size:.8rem }
   .stf-rule li { font-size:.81rem }
 }
+
+/* One Builder, two possible starting layers */
+.builder-side { display:flex; align-items:center; gap:.75rem; font-size:.91rem; font-weight:520; color:var(--muted) }
+.builder-side a { padding-inline:.95em }
+#builder[data-start=l2] #function-receipt,#builder[data-start=l1] #native-receipt { display:none }
+#native-lab aside h2 { font-size:1.28rem; margin:.1rem 0 .85rem }
+#native-choices { display:grid; gap:.5rem; margin-bottom:1rem }
+#native-choices a { display:grid; padding:.78rem 1rem; border:1px solid var(--line); background:white; border-radius:11px; gap:.17rem }
+#native-choices a:hover { border-color:#92aef1 }
+#native-choices a[aria-current] { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue); background:#eef4ff }
+#native-choices strong { font-weight:570; line-height:1.4; letter-spacing:-.02em }
+#native-choices span,.native-amount span { color:var(--muted); font-size:.88rem }
+.native-form { border:1px solid var(--line); padding:clamp(1.2rem,2.4vw,1.8rem); background:white; border-radius:16px }
+#code-lab #native-title { margin:.4rem 0 .65rem; font-size:1.65rem; line-height:1.18 }
+.native-form :is(input,select) { font:500 .98rem Geist,sans-serif; min-height:46px; color:var(--ink); background:var(--bg); border:1px solid #cbd6e8; border-radius:9px; padding:.55rem .8rem; min-width:0; width:100% }
+.native-form :is(input,select):disabled { opacity:.78 }
+.native-form label { font-size:.91rem; font-weight:570 }
+.native-amount { display:grid; grid-template-columns:1fr auto; margin:1.15rem 0 .75rem; gap:.35rem }
+.native-amount>div,.native-amount>span { grid-column:1/-1 }
+.native-amount>div { display:grid; grid-template-columns:minmax(0,1fr) 5rem; gap:.5rem }
+#native-amount { font:500 1.18rem var(--mono) }
+#native-destination { display:grid; gap:.4rem; margin-bottom:.75rem }
+#code-lab #native-effect { color:var(--blue); overflow-wrap:anywhere; font-weight:540 }
+#native-steps,#native-review-steps { margin:1rem 0; padding:0; list-style:none; counter-reset:step }
+#native-steps { background:var(--ink); color:#f4f8ff; padding:1rem 1.15rem; border-radius:11px }
+#native-steps li,#native-review-steps li { display:flex; gap:.75rem; align-items:baseline; font-size:.94rem; counter-increment:step }
+#native-steps li+li,#native-review-steps li+li { margin-top:.4rem }
+#native-steps li:before { content:counter(step,decimal-leading-zero); font:520 .85rem var(--mono); color:#9bbaff }
+#code-lab #native-note { font-size:.88rem }
+#code-lab #native-error:not(:empty) { color:#b13626; margin-top:.7rem }
+#native-funding { margin-top:.6rem }
+#custody-account { margin-top:1rem }
+#custody-account .actions { margin-top:.8rem }
+#native-how { margin-top:1.6rem; border-top:1px solid var(--line) }
+#native-receipt { background:white; padding:1.25rem; border:1px solid #b1dbd6; border-radius:12px; margin:1.5rem 0; scroll-margin-top:1rem }
+#native-receipt h2 { font-size:1.3rem; color:var(--green) }
+#native-receipt p { margin:.45rem 0; color:var(--muted); font-size:.95rem }
+#native-dialog { width:min(580px,94%); border-radius:16px; max-height:90svh; overflow-wrap:anywhere }
+#native-dialog h2 { font-size:1.45rem }
+#native-dialog p { font-size:.94rem }
+#native-review-steps code { font-size:.85rem; min-width:5.2rem; color:var(--blue) }
+#native-addresses { padding:.9rem 1rem; background:var(--bg); border-radius:10px; font-size:.86rem }
+#native-addresses dt { color:var(--muted); margin-top:.45rem }
+#native-addresses dt:first-child { margin:0 }
+#native-addresses dd,#native-raw { font:450 .82rem/1.5 var(--mono); user-select:all; overflow-wrap:anywhere; white-space:pre-wrap }
+#native-raw { background:var(--bg); padding:.85rem; border-radius:8px; max-height:18rem; overflow:auto }
+#native-dialog details { margin:1rem 0; padding-bottom:.95rem; border-bottom:1px solid var(--line) }
+#native-dialog summary { font-size:1rem }
+#native-dialog .actions { justify-content:flex-end; margin-top:1.25rem }
+@media(max-width:980px) {
+  #builder .page-title { flex-wrap:wrap }
+  .builder-side { gap:.6rem }
+  .builder-side a { font-size:.88rem; padding:.66em .75em }
+}
+@media(max-width:800px) {
+  #native-lab { gap:1.6rem }
+  #native-lab aside { grid-row:1 }
+  #native-choices { display:flex; flex-wrap:wrap; gap:.42rem }
+  #native-choices a { padding:.5rem .72rem; font-size:.88rem; border-radius:8px }
+  #native-choices span { display:none }
+  #native-lab aside>a { display:none }
+  #native-lab aside h2 { font-size:1.1rem; margin-bottom:.65rem }
+  #native-choices { margin-bottom:0 }
+}
+@media(max-width:540px) {
+  .builder-side { flex-wrap:wrap; gap:.45rem; font-size:.86rem }
+  .builder-side .tabs a { font-size:.83rem }
+  #native-dialog { padding:1.2rem }
+  #native-dialog .actions { gap:.6rem }
+  #native-dialog .button { flex:auto; padding-inline:.75rem; font-size:.93rem }
+  #native-review-steps li { display:grid; gap:0 }
+  #native-receipt .row { flex-wrap:wrap }
+  #native-steps { padding:.9rem }
+  #native-steps li { gap:.55rem; font-size:.88rem }
+}
+@media(max-width:355px) {
+  .builder-side .tabs a { padding-inline:.5em; font-size:.8rem }
+  #native-choices a { font-size:.81rem }
+}
+
+.signed-calls { background:var(--mist,#f4f7fc); border-radius:12px; padding:1.15rem; margin:.9rem 0 }
+.signed-calls h3 { margin:0 0 .6rem; font-size:1.05rem }
+.signed-calls ol { margin:0; padding-left:1.35rem; font-size:.94rem }
+.signed-calls li { padding:.23rem 0 .23rem .2rem; overflow-wrap:anywhere }
+.signed-calls li::marker,.signed-calls code { color:var(--blue); font:520 .85rem var(--mono) }
+.signed-calls code { display:inline-block; min-width:8.4rem; margin-right:.6rem }
+.signed-calls p { color:var(--muted); font-size:.87rem; margin:.6rem 0 0 }
+@media (max-width:620px) { .signed-calls code { display:block } }

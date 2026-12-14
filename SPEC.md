@@ -446,9 +446,9 @@ devnet registry. Details are in `contracts/README.md`.
 ## Browser wallet path
 
 The browser uses the same STF, domain, witness and public inputs as the native node.
-The public site exposes the Solidity builder as its only transaction screen. The
-WebAssembly builder and test attester retain the following intents for compatibility
-with existing clients, tooling and the on-chain history.
+Builder starts on Chiado with Solidity or on MinEEZ with a signed, fixed sequence
+of native L2 operations. The WebAssembly client and test attester also retain
+earlier intents for existing clients, tooling and the on-chain history.
 
 | Action | Authorized operation | EEZ entries |
 | --- | --- | --- |
@@ -460,8 +460,14 @@ with existing clients, tooling and the on-chain history.
 | Pay | The Chiado wallet's proxy calls `LEDGER.transfer` | 1 deferred |
 | Top up | The same proxy reads three balances, sends two payments and checks the balances | 8 deferred |
 | Release | The browser key burns L2 units and receives ERC-20s through its own EEZ proxy on L1 | 1 immediate, 1 L1 call |
+| Withdraw | The browser key burns L2 units and sends ERC-20s to the connected L1 wallet | 1 immediate, 1 L1 call |
 | Return | The same key approves the vault and returns ERC-20s from that proxy to L2 | 1 immediate, 2 L1 calls |
 | Solidity | The factory deploys code and an account, then the code consumes the account's agreed calls | 1–8 deferred |
+
+The native review shows the nonce, ordered operations and signing digest before
+signing. The client reconstructs the body and checks the digest again when building.
+The signed input enters the witness before the wallet requests gas approval.
+Declining to post cannot revoke that L2 authorization. The key stays in the browser.
 
 The private signer takes the chain, rollup, registry, verification key, vault and
 allowed posters from its deployment. The API reads the current root and, for swaps,
