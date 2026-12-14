@@ -5,12 +5,12 @@ protocol. The design is in [`SPEC.md`](SPEC.md). The state is a Merkle trie (`cr
 re-executed from a witness that holds only the trie paths it touches, and every batch is bound to its
 poster (`bindMsgSenderInPublicInput = true`).
 
-**[Website preview](docs/website.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
+**[Website preview](docs/website.png) · [Multicall](docs/multicall.png) · [Docker setup and security handoff](docs/DOCKER_HANDOFF.md) · [Chiado registration](https://gnosis-chiado.blockscout.com/tx/0x694c307fe6ce76da2e50c92b7dcc265fb8ec3a878e26a43edf00349302a05a0a)**
 
 **Status, 14 December 2026.** MinEEZ is registered on Gnosis Chiado at block 24,440,290.
 The website runs the Rust builder in WebAssembly. An optional service verifies
 the witness and signs with the registered test attester. Your browser wallet posts to
-the gateway and pays Chiado gas. Use test tokens only. L2 users sign with ML-DSA-44.
+the gateway or payment router and pays Chiado gas. Use test tokens only. Browser accounts sign with ML-DSA-44.
 L1 trusts one ECDSA attester. The Zisk guest runs in the emulator. A production proof
 and live testing of the native sequencer's external bundle relay remain open.
 
@@ -46,6 +46,16 @@ To keep tokens on L2 and spend them with your regular Chiado wallet, choose
 address. Reconnect that wallet on any device and select **Wallet proxy** to
 send back to a browser account. **Multicall** uses the proxy to top up two
 accounts in [one transaction with eight L2 calls](web/README.md#wallet-proxies-and-multicalls).
+
+**See the [finalized Chiado example](web/README.md#finalized-chiado-example).**
+In [block 24,457,533](https://gnosis-chiado.blockscout.com/tx/0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e)
+the proxy read three L2 balances, sent 0.25 A and 0.5 A, then read all three
+balances again. Both recipients finished at 0.5 A. Open [Multicall](http://127.0.0.1:8080/#multicall)
+and choose **Inspect all eight calls**. The keyless stack can display this receipt.
+To verify it directly against Chiado with Node 22+, run `node web/check-payments.mjs`.
+
+Existing installations should [update both services and the website](docs/DOCKER_HANDOFF.md#update-an-existing-signed-installation).
+Older clients only follow the original gateway and miss the new payment events.
 
 [Serve MinEEZ at `mineez.gcd.ovh`](docs/DOCKER_HANDOFF.md#serve-mineezgcdovh)
 with one HTTPS origin. The browser runs the L2 state machine and builder. Compose's
@@ -153,7 +163,7 @@ python3 tools/replay.py /tmp/mini-history.json --html /tmp/mini-replay.html
 - `check --registry <address>` tests RPC batching, logs, block-hash reads and the registry's
   proxy creation-code hash using only `MINI_L1_RPC`. It works before deployment.
 - `check` compares the chain, genesis commitment, registry, vault, proxies, manager,
-  threshold, vkey, signer, demo, pool, token pair and decimals with the deployment at a
+  threshold, vkey, signer, demo, pool, token pair, decimals and configured routers with the deployment at a
   single L1 block. Startup runs this too.
 - `history` starts a fresh follower, checks entries and roots, reconstructs the partial witnesses,
   recovers each attester and reports the L1 consumer of each deferred entry. It reads the
@@ -194,7 +204,7 @@ This process checks the proposed transitions. The separate replay determines set
 | `crates/codec` (`mini-codec`) | EEZ ABI types, hashes, `postAndVerifyBatch` calldata, events |
 | `crates/core` (`mini-core`) | Batch builder, `execute_batch`, `replay`, witness, `prove` |
 | `crates/node` (`mini-node`) | The node and CLI (one binary) |
-| `contracts/` | Vault, test tokens, AMM, L1Demo, wallet gateway and deployment scripts |
+| `contracts/` | Vault, test tokens, AMM, L1Demo, wallet gateway, payment router and deployment scripts |
 | `web/` | Website, WASM runtime, wallet, read-only RPC relay and optional isolated attester |
 | `e2e/` | Offline EVM demo, local Anvil and fork suites |
 | `guest/` | Current Zisk guest, fixtures and emulator checks |
@@ -210,7 +220,7 @@ It has no P2P.
   `registrationBlock`. Each block range costs one `eth_getLogs` call on the EEZ address
   (`BatchPosted` and `ExecutionConsumed`). A `BatchPosted` that names our rollup gives the post's
   tx hash. The follower gets the `postAndVerifyBatch` calldata from a direct EEZ transaction
-  or a `BrowserBatch` event from the configured gateway. `batch.callData` holds our inputs.
+  or a `BrowserBatch` event from the configured gateway or payment router. `batch.callData` holds our inputs.
   What took effect is read from that receipt's `L2TxSkipped` logs and from the same block's
   `ExecutionConsumed(hash, rid, queueIndex)` logs. `mini_core::replay` then computes the new state.
   The node checks the batch layout and two invariants before publishing state and receipts together.

@@ -19,6 +19,21 @@ The public and fork deployments have different vaults and genesis roots. Use the
 
 ## What changed for the dApp
 
+**14 December 2026 update.** The [payment router](../contracts/src/MiniPayments.sol)
+was deployed at block 24,457,471. An ordinary browser-signed transfer credited
+a wallet proxy before deployment. The owner spent from the proxy, then used it
+to [top up two accounts in one Chiado transaction](https://gnosis-chiado.blockscout.com/tx/0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e).
+Three reads, two writes and three more reads matched eight EEZ consumption events.
+This moved existing L2 balances only. The deposit was the sole increase in supply.
+
+The [four finalized test actions](../web/README.md#finalized-chiado-example)
+used fresh browser accounts and one newly issued test A. The native follower and
+browser agreed on the six batches through block 24,457,533. The Zisk emulator
+reproduced their digests. The live chain used the registered ECDSA attester.
+Run `node web/check-payments.mjs` to check each receipt, call, cap and balance.
+The dApp and native follower must both read the original gateway and the payment
+router. A client that misses the latter cannot reconstruct the settled root.
+
 The [website](../web/README.md) runs the Rust builder in a Web Worker. The API reads
 one pinned view of L1. The attester verifies a small set of test-token actions against it.
 The browser checks the signature and simulates the final gateway call. A connected
@@ -228,12 +243,13 @@ needed for a full EEZ post with a proof of this guest.
   with 187 included, eight rejected, 12 dropped and zero left pending. The December 12
   node logs record another successful fork flow with a reverted post,
   retry and reorg. These runs predate this revision.
-- **Chiado.** Switching the Rust client's JSON encoding to compact requests resolved the
+- **Original Chiado deployment.** Switching the Rust client's JSON encoding to compact requests resolved the
   original HTTP 403. The node verified the contracts, genesis root and inventory using
-  `https://rpc.chiadochain.net`. All [16 deployment receipts](chiado-receipts.json) were
+  `https://rpc.chiadochain.net`. The first [16 deployment receipts](chiado-receipts.json) were
   successful and finalized. The total fee was 7,969,964,789,363 wei in test currency.
   The signed one-token deposit passed `eth_call` on the public gateway. No user deposit
-  or swap was broadcast as part of verification.
+  or swap was broadcast in this initial check. The seventeenth deployment transaction
+  added the payment router before the public run described above.
 - **Website and signer.** Chromium exercised the app at widths 320, 390, 810
   and 1,440 px. Anvil tested both wallet routes. A tab reload recovered a pending
   deposit without sending a second transaction. The [Compose setup](DOCKER_HANDOFF.md)

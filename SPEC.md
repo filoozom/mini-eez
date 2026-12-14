@@ -433,9 +433,9 @@ devnet registry. Details are in `contracts/README.md`.
 - **Fatal derivation errors.** Derivation stops for entries that differ from
   `execute_batch(callData)`, replay failure, a root different from `EEZ.rollups(rid).root`,
   more than one batch for this rollup in a block or an unsupported posting path.
-  Supported posts come from direct calls to EEZ and the configured MiniGateway.
-  The caller bound in the public inputs is the sender for direct calls and the gateway
-  for browser posts. Transient RPC errors are retried.
+  Supported posts come from direct calls to EEZ and the configured `MiniGateway` and
+  `MiniPayments` contracts. The caller bound in the public inputs is the direct sender
+  or the particular contract that made the post. Transient RPC errors are retried.
 - **Verified by the e2e.** The `ExecutionConsumed.entryQueueIndex` = position-among-this-batch's-deferred-entries
   rule from "L1 behaviour (codec)" was confirmed against the live registry code on the fork: 4
   deferred entries in one batch, all matched, and the root agreed.
@@ -443,7 +443,7 @@ devnet registry. Details are in `contracts/README.md`.
 ## Browser wallet path
 
 The browser uses the same STF, domain, witness and public inputs as the native node.
-The WebAssembly builder accepts four intents for the configured pool and vault.
+The WebAssembly builder accepts these intents for the configured deployment.
 
 | Action | Authorized operation | EEZ entries |
 | --- | --- | --- |
@@ -451,23 +451,53 @@ The WebAssembly builder accepts four intents for the configured pool and vault.
 | Fund | Credit the L1 contract derived by `demoFor(wallet)` | 1 deferred |
 | Swap | ML-DSA-44 signed round trip for the L2 account | 1 immediate, 5 L1 calls |
 | Demo | Contract reads, burns, swaps, deposits and reads again | 4 deferred |
+| Transfer | ML-DSA-44 signed `Transfer` to an L2 recipient, including a wallet proxy | 1 immediate, 0 L1 calls |
+| Pay | The Chiado wallet's proxy calls `LEDGER.transfer` | 1 deferred |
+| Top up | The same proxy reads three balances, sends two payments and checks the balances | 8 deferred |
 
 The private signer takes the chain, rollup, registry, verification key, vault and
-poster from its deployment. It reads the current root and, for swaps, the exact AMM quote
-at a pinned L1 block. It reconstructs the allowed inputs and checks the partial witness,
+allowed posters from its deployment. The API reads the current root and, for swaps,
+the exact AMM quote at a pinned L1 block. The isolated signer has no network access.
+It reconstructs the allowed inputs and checks the partial witness,
 including account authority, nonce, calldata and expected results, before signing.
 The browser independently checks the returned digest and recovers the signer. It asks
 the wallet to simulate the complete gateway transaction before requesting a gas payment.
 
-The gateway checks the envelope, posts with `bindMsgSenderInPublicInput = true` and
-executes all required consumers in the same wallet transaction. The per-wallet L1
-demo uses CREATE2 and is deployed on its first swap. The gateway checks the final
+`MiniGateway` handles deposits, immediate transfers and both swap paths. `MiniPayments`
+handles pay and top-up. Both check the envelope, post with `bindMsgSenderInPublicInput = true`
+and execute all required consumers in the same wallet transaction. The per-wallet L1
+swap demo uses CREATE2 and is deployed on its first swap. Each poster checks the final
 registry root and emits `BrowserBatch(wallet, post, settledRoot)` with the inner EEZ
 calldata. A revert rolls back the post, token transfers and consumer effects together.
 The wallet still pays gas for a mined revert.
 
 The native follower associates that event with the EEZ receipt, checks settlement logs
-and replays the inner post. The browser replays successful events from this gateway only
-and checks the resulting root against the registry before building. If another poster
+and replays the inner post. The browser scans both configured posters. For each deferred
+entry it requires an `ExecutionConsumed` event from EEZ for the same block, transaction,
+rollup, call hash and queue position, in order before `BrowserBatch`. It checks the
+resulting root against the registry before building. If another poster
 changes the root, browser replay stops. The gateway path does not require an external
 L1 bundle relay. The separate native relay supports partial settlement and retry.
+
+### Wallet proxy payments
+
+The wallet controls the L2 address `MiniPayments.accountFor(wallet)`. Its CREATE2
+deployer is `MiniPayments`, its salt is the wallet left-padded to 32 bytes and its
+init code hash commits to `MiniWallet` with the EEZ ledger proxy as constructor argument.
+This address is distinct from the original swap demo and from an L2 user's L1 EEZ
+representation. A normal L2 `Transfer` can credit it before deployment. The router
+selects `accountFor(msg.sender)` on every spend and deploys the account if necessary.
+Only the router can instruct the account to call the ledger. EEZ uses that account
+as the source in the deferred call hash. No additional key or L2 operation is required.
+
+For `topUpPair(token, first, second, target, maxSpend)` the proxy reads its balance
+and then each recipient's balance. The recipients must differ and both balances must
+be below `target`. Solidity computes the shortfalls from the returned values and
+checks their sum against its balance and `maxSpend`. The browser sets the cap to
+that exact sum. After two `transfer` calls, the proxy reads each recipient and then
+itself. It requires both balances to equal `target` and its own debit to equal the sum.
+Any mismatch reverts the entire Chiado transaction. Only the two writes change the
+L2 root. No vault, token or pool contract participates in either payment.
+
+The [finalized Chiado example](web/README.md#finalized-chiado-example) shows all
+eight calls and their results. The ECDSA test attester remains trusted for execution.

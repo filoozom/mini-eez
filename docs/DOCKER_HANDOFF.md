@@ -173,6 +173,7 @@ export MINI_PUBLIC_ORIGIN=https://mineez.gcd.ovh
 mini_signed up --build --wait
 mini_signed ps
 curl -fsS https://mineez.gcd.ovh/api/attester
+curl -fsS https://mineez.gcd.ovh/api/state | grep -F 0x53d3224d8c6dc0419a2d6dc456c3c1ab274b2aa9618b19ef013550bd0ff0eb6e >/dev/null
 curl -fsS https://mineez.gcd.ovh/transfer.mjs | grep setupTransfer
 curl -fsS https://mineez.gcd.ovh/deployment.mjs | grep 0x0C6F939F793fCA9996D7274f1899Fc61A915043d
 ```
@@ -184,6 +185,13 @@ checks. [Sending tokens](../web/README.md#send-test-tokens-between-browsers) req
 the signing overlay. The contracts are already deployed. Keep the existing signer,
 rollup, browser storage and same-origin API. No public L2 RPC is required.
 See [wallet proxies and multicalls](../web/README.md#wallet-proxies-and-multicalls).
+
+Before spending any gas, open [Multicall](https://mineez.gcd.ovh/#multicall) and
+choose **Inspect all eight calls**. The example in block 24,457,533 should show
+both recipients reaching 0.5 A and eight applied entries. A separate read-only
+check, `node web/check-payments.mjs`, uses the public archive RPC from your
+checkout. It needs no key or change to the Docker egress rules. The site retries
+short RPC rate limits twice for reads. For longer interruptions, refresh later.
 
 ## Before exposing the site
 

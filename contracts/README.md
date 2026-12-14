@@ -9,7 +9,7 @@ version, `isolate = true`).
 ```bash
 export PATH=$PATH:~/.foundry/bin
 forge build
-forge test                                   # 51 local tests with EEZ behind EEZProxy
+forge test                                   # 55 local tests with EEZ behind EEZProxy
 MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado fork
 ```
 
@@ -22,17 +22,20 @@ MINI_FORK=true forge test --match-contract Fork -vv   # 32 tests on a Chiado for
 | `src/MiniAMM.sol` | Constant-product pool for one pair, 0.3% fee. |
 | `src/L1Demo.sol` | One L1 tx making 4 L1→L2 calls (read, burn, mint, read) around an AMM swap. |
 | `src/MiniGateway.sol` | Atomic wallet post, deposit and swap with a separate L1 demo account for each caller. |
+| `src/MiniPayments.sol` | Per-wallet spending proxies, direct payments and eight-call top-ups on the same ledger. |
 | `src/interfaces/IMiniModules.sol` | L2 module addresses + ABIs (`IMiniBridge`, `IMiniLedger`). |
 | `script/Deploy.s.sol` | Two-phase deploy (`DeployApp`, `RegisterAndInit`). |
 | `script/Gateway.s.sol` | Deploy a wallet gateway for a registered rollup and append its address to the manifest. |
+| `script/Payments.s.sol` | Add the payment router to a fresh local deployment. |
 | `script/MiniDeployLib.sol` | Deploy steps shared by scripts and tests. |
 
 ### MiniGateway
 
-The [Chiado deployment](deployments/chiado.json) uses the gateway as its EEZ poster.
+The [Chiado deployment](deployments/chiado.json) uses the gateway for deposits,
+swaps and ML-DSA transfers. The payment router posts wallet proxy spends.
 The browser wallet sends a zero-value transaction to the gateway. The test faucet
 mints A at deposit time. The wallet needs test gas and gives no token allowance.
-`postSwap` submits one immediate signed L2 swap. `postAndDeposit` submits a deferred
+`postSwap` submits one immediate signed L2 swap or transfer. `postAndDeposit` submits a deferred
 mint and executes the deposit. `postAndSwap` submits the four deferred calls and
 executes the round trip in the caller's own L1Demo. `demoFor(wallet)` predicts the
 address that can be credited before the first swap.
@@ -40,6 +43,28 @@ address that can be credited before the first swap.
 After all calls succeed, the gateway checks the expected final EEZ root and emits
 `BrowserBatch` with the original EEZ post. A failed operation reverts the entire
 wallet transaction. See the [website guide](../web/README.md) for reproduction.
+
+### MiniPayments and MiniWallet
+
+The [Chiado payment router](https://gnosis-chiado.blockscout.com/address/0x0C6F939F793fCA9996D7274f1899Fc61A915043d)
+shares rollup 5 with the original gateway. `accountFor(wallet)` returns the address
+that a normal L2 transfer should credit. `pay` and `topUpPair` can only spend from
+`accountFor(msg.sender)`. The router deploys that account on the first spend
+using [CREATE2](https://eips.ethereum.org/EIPS/eip-1014). It has no privileged
+access to the vault or other balances.
+
+The proxy calls the EEZ ledger proxy as itself, so EEZ matches the L2 source
+against the correct wallet's account. `pay` consumes one transfer. `topUpPair`
+reads three balances, calculates and pays two shortfalls within the wallet's
+spending cap, then checks three balances. See the [settlement rules](../SPEC.md#wallet-proxy-payments)
+and [finalized receipts](../web/README.md#finalized-chiado-example).
+
+For the live router, [tools/payments.py](../tools/payments.py) uses the
+[deterministic deployment proxy](https://github.com/Arachnid/deterministic-deployment-proxy).
+The public manifest records the router address, the account init code hash and the
+SHA-256 of the deployed router runtime. Run `node web/check-payments.mjs` from the
+repository root to verify the payment example with no private key. The public
+router is already deployed.
 
 ### MiniVault
 
@@ -180,6 +205,8 @@ in the fork).
 
 ## Tests
 
+- `test/Payments.t.sol` checks wallet authority, recipient and amount binding,
+  consumption order, the spend cap and atomic rollback of failed checks.
 - `test/Flows.t.sol` (`FlowsLocalTest`): flows A and B, negative cases, and a combined batch. EEZ runs
   behind `EEZProxy`, with the reference `Rollup` manager and an `ECDSAProofSystem`. Batches are signed
   over a public-input hash that the test recomputes exactly like `EEZ._verifyProofSystemBatch`.
